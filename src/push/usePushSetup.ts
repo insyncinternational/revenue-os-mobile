@@ -3,8 +3,9 @@ import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import { useQuery } from "@tanstack/react-query";
 import { notificationsApi } from "@/api/notifications";
-import { go, openApproval, openContact, openConversation, openDeal, openMeeting, openTaskForm } from "@/lib/navigate";
+import { go, openApproval, openCall, openContact, openConversation, openDeal, openMeeting, openTaskForm } from "@/lib/navigate";
 import { keys } from "@/query/keys";
+import { queryClient } from "@/query/queryClient";
 import { openAgencyAlert } from "@/features/agency/openAlert";
 import { agencyIdInLink } from "@/features/agency/agency";
 import { useAppMode } from "@/session/mode";
@@ -12,13 +13,24 @@ import { useSession } from "@/session/sessionStore";
 import { registerForPush, setAppBadge } from "./push";
 import { routeForPush, type PushData } from "./routing";
 
+/** Opening a push reads it, as tapping it in the list does: the web bell and the app badge drop too. */
+function markOpened(data: PushData | null | undefined) {
+  const id = Number(data?.notification_id);
+  if (!Number.isInteger(id) || id <= 0) return;
+  void notificationsApi
+    .markRead(id)
+    .then(() => queryClient.invalidateQueries({ queryKey: ["notifications"] }))
+    .catch(() => undefined);
+}
+
 /** Opens what a tapped notification is about — in the right workspace first. */
 function openFromPush(response: Notifications.NotificationResponse | null | undefined) {
   if (!response) return;
   const data = response.notification.request.content.data as PushData;
+  markOpened(data);
   // An agency alert (new client, payment, credit pool): the agency area, on the screen it's about.
   if (agencyIdInLink(data?.action_url)) return openAgencyAlert(data);
-  const { baseId, conversation, meeting, approval, deal, task, contact, link } = routeForPush(data);
+  const { baseId, conversation, meeting, approval, deal, task, call, contact, link } = routeForPush(data);
   if (baseId) useSession.getState().setActiveBase(baseId);
   // About a workspace while in the agency area: open it in the workspace tabs.
   if (baseId && useAppMode.getState().mode === "agency") useAppMode.getState().enterWorkspace();
@@ -27,6 +39,7 @@ function openFromPush(response: Notifications.NotificationResponse | null | unde
   else if (approval) openApproval(approval);
   else if (deal) openDeal(deal);
   else if (task) openTaskForm({ id: task });
+  else if (call) openCall(call, "campaign");
   else if (contact) openContact(contact);
   else go(link);
 }

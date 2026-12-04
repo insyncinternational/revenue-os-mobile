@@ -70,6 +70,8 @@ export function PushPrompt() {
               toast.show(t("push.enabled"), { kind: "success" });
             } else if (result === "denied") {
               toast.show(t("push.blocked"));
+            } else if (result === "not_registered") {
+              toast.show(t("push.notRegistered"), { kind: "error" });
             }
           }}
         />

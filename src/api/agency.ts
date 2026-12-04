@@ -3,7 +3,9 @@ import type {
   ActivityRow,
   AgencyBillingOverview,
   AgencyCredits,
+  AgencyHomeWorkspace,
   AgencyInfo,
+  AgencyLeaReply,
   AgencyMemberRole,
   AgencyReport,
   AgencyScopesResponse,
@@ -23,7 +25,7 @@ import type {
   TeamInvite,
   TeamMember,
 } from "@/types/agency";
-import { api } from "./client";
+import { api, request } from "./client";
 
 type Days = 7 | 30 | 90;
 const A = (id: number, path = "") => `/agencies/${id}${path}`;
@@ -63,7 +65,7 @@ export const agencyApi = {
 
   /* --- credits --- */
   credits: (id: number, page: number, signal?: AbortSignal) => api.get<AgencyCredits>(A(id, "/credits"), { page, limit: 30 }, signal),
-  allocate: (id: number, body: { client_id: number; lead_credits: number; note?: string }) => api.post<CreditResult>(A(id, "/credits/allocate"), body),
+  allocate: (id: number, body: { client_id: number; lead_credits: number; ai_tokens?: number; note?: string }) => api.post<CreditResult>(A(id, "/credits/allocate"), body),
   takeBack: (id: number, clientId: number, body: { lead_credits: number; note?: string }) => api.post<CreditResult>(C(id, clientId, "/credits/take-back"), body),
 
   /* --- the client's people --- */
@@ -84,6 +86,21 @@ export const agencyApi = {
   createClientInvite: (id: number, body: { email?: string | null; label?: string | null; send_email?: boolean }) =>
     api.post<{ invite: ClientInvite; url: string; email_sent?: boolean }>(A(id, "/client-invites"), body),
   clientInviteUrl: (id: number, inviteId: number) => api.get<{ url: string }>(A(id, `/client-invites/${inviteId}/link`)),
+  /** Emails a personal invite again (400 invite_not_personal for a shareable link). */
+  sendClientInvite: (id: number, inviteId: number) => api.post<{ invite: ClientInvite; email_sent: boolean }>(A(id, `/client-invites/${inviteId}/send`)),
+  deleteClientInvite: (id: number, inviteId: number) => api.delete<{ deleted: true; id: number }>(A(id, `/client-invites/${inviteId}`)),
+
+  /* --- who works on which client (agency admins) --- */
+  setMemberClients: (id: number, userId: number, clientIds: number[]) => api.put<unknown>(A(id, `/team/${userId}/clients`), { client_ids: clientIds }),
+  setClientStaff: (id: number, clientId: number, userIds: number[]) => api.put<unknown>(C(id, clientId, "/staff"), { user_ids: userIds }),
+
+  /* --- the agency's own workspace (its own CRM, inbox and meetings) --- */
+  homeWorkspace: (id: number, signal?: AbortSignal) => api.get<{ workspace: AgencyHomeWorkspace | null }>(A(id, "/home-workspace"), undefined, signal),
+  /** Makes it the first time; returns the same one after that. */
+  openHomeWorkspace: (id: number) => api.post<{ workspace: AgencyHomeWorkspace; created: boolean }>(A(id, "/home-workspace")),
+
+  /** Ask Lea about the agency (no credits). An action is only a suggestion: nothing happens until confirmed. */
+  leaChat: (id: number, messages: { role: "user" | "assistant"; content: string }[]) => request<AgencyLeaReply>(A(id, "/lea/chat"), { method: "POST", body: { messages }, timeoutMs: 90_000 }),
 
   /* --- team --- */
   team: (id: number, signal?: AbortSignal) => api.get<{ members: TeamMember[]; invites?: TeamInvite[] }>(A(id, "/team"), undefined, signal),

@@ -12,6 +12,8 @@ import { FormScreen } from "@/ui/FormScreen";
 import { FormSection } from "@/ui/FormSection";
 import { KeyRound } from "@/ui/icons";
 import { Input } from "@/ui/Input";
+import { SkeletonList } from "@/ui/Skeleton";
+import { ErrorState } from "@/ui/States";
 
 const MIN = 8;
 
@@ -41,6 +43,18 @@ export default function CustomerPassword() {
   };
   const title = has ? t("portal.me.changePassword") : t("portal.me.setPassword");
 
+  // Whether there is a password decides if the current one is asked for: the form waits until that's known.
+  if (!account.data) {
+    return (
+      <>
+        <Stack.Screen options={{ title: t("portal.me.changePassword") }} />
+        <FormScreen topInset={false} sheetTitle={t("portal.me.changePassword")}>
+          {account.isError ? <ErrorState message={userMessage(account.error)} onRetry={() => void account.refetch()} /> : <SkeletonList rows={3} avatar={false} />}
+        </FormScreen>
+      </>
+    );
+  }
+
   return (
     <>
       <Stack.Screen options={{ title }} />
@@ -49,7 +63,7 @@ export default function CustomerPassword() {
         <FormSection title={t("password.section")} icon={KeyRound}>
           {has ? <Input label={t("password.current")} value={current} onChangeText={setCurrent} secureTextEntry autoCapitalize="none" textContentType="password" error={tried && !current ? t("password.currentRequired") : null} /> : null}
           <Input label={t("password.new")} value={next} onChangeText={setNext} secureTextEntry autoCapitalize="none" textContentType="newPassword" hint={t("password.rule")} error={tried && next.length < MIN ? t("password.rule") : null} />
-          <Input label={t("password.again")} value={again} onChangeText={setAgain} secureTextEntry autoCapitalize="none" textContentType="newPassword" error={again && again !== next ? t("password.mismatch") : null} />
+          <Input label={t("password.again")} value={again} onChangeText={setAgain} secureTextEntry autoCapitalize="none" textContentType="newPassword" error={(again || tried) && again !== next ? t("password.mismatch") : null} />
         </FormSection>
       </FormScreen>
     </>

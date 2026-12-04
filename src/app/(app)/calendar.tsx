@@ -3,9 +3,9 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { Stack } from "expo-router";
 import { FlashList } from "@shopify/flash-list";
 import { userMessage } from "@/api/errors";
-import { MeetingRow } from "@/features/calendar/MeetingRow";
-import { agenda, countByDay, withNowLine, type AgendaItem } from "@/features/calendar/schedule";
-import { STRIP_DAYS, useMeetingList, useMeetingStrip, useMeetingsSummary } from "@/features/calendar/useMeetings";
+import { CalendarEventRow, MeetingRow } from "@/features/calendar/MeetingRow";
+import { agenda, countByDay, eventsOn, eventStart, eventsUntil, withNowLine, type AgendaItem } from "@/features/calendar/schedule";
+import { STRIP_DAYS, useCalendarEvents, useMeetingList, useMeetingStrip, useMeetingsSummary } from "@/features/calendar/useMeetings";
 import { getIntlLocale, t } from "@/i18n";
 import { timeOfDay } from "@/lib/format";
 import { haptics } from "@/lib/haptics";
@@ -43,13 +43,28 @@ export default function CalendarScreen() {
   const summary = useMeetingsSummary();
   const strip = useMeetingStrip(tab === "upcoming");
   const list = useMeetingList(tab, !(tab === "upcoming" && day));
+  const external = useCalendarEvents(tab === "upcoming");
 
   const days = useMemo(() => nextDays(new Date(now), STRIP_DAYS), [now]);
-  const counts = useMemo(() => countByDay(strip.data?.meetings ?? []), [strip.data]);
+  const counts = useMemo(() => {
+    const c = countByDay(strip.data?.meetings ?? []);
+    for (const e of external.data ?? []) {
+      const k = dayKey(eventStart(e));
+      c.set(k, (c.get(k) ?? 0) + 1);
+    }
+    return c;
+  }, [strip.data, external.data]);
   const dayMeetings = useMemo(() => (day ? (strip.data?.meetings ?? []).filter((m) => m.due_at && dayKey(new Date(m.due_at)) === day) : []), [day, strip.data]);
   const shown = tab === "upcoming" && day ? dayMeetings : list.meetings;
+  // Google / Outlook events sit among the upcoming meetings; with more meetings still to load, only up to the last one.
+  const events = useMemo(() => {
+    if (tab !== "upcoming") return [];
+    const all = external.data ?? [];
+    if (day) return eventsOn(all, day);
+    return list.hasNextPage ? eventsUntil(all, list.meetings.at(-1)?.due_at) : all;
+  }, [tab, day, external.data, list.hasNextPage, list.meetings]);
   // Upcoming reads as a timeline: a red "now" line sits just before the next meeting.
-  const items = useMemo(() => (tab === "upcoming" ? withNowLine(agenda(shown, new Date(now)), now) : agenda(shown, new Date(now))), [shown, now, tab]);
+  const items = useMemo(() => (tab === "upcoming" ? withNowLine(agenda(shown, new Date(now), events), now) : agenda(shown, new Date(now))), [shown, now, tab, events]);
   const loading = tab === "upcoming" && day ? strip.isPending : list.isPending;
   const failed = tab === "upcoming" && day ? strip.isError : list.isError;
   const needs = summary.data?.needs_outcome ?? 0;
@@ -59,6 +74,7 @@ export default function CalendarScreen() {
     void summary.refetch();
     void strip.refetch();
     void list.refetch();
+    void external.refetch();
   };
   const outcome = (m: Meeting, o: "attended" | "no_show") => openMeetingOutcome(m.id, o);
 
@@ -131,7 +147,7 @@ export default function CalendarScreen() {
                     ))}
                   </ScrollView>
                   <Text variant="footnote" tone="muted" style={styles.hint}>
-                    {day ? t("meeting.showingDay", { count: dayMeetings.length }) : summary.data ? t("meeting.weekSummary", { today: summary.data.today, week: summary.data.next_7_days }) : " "}
+                    {day ? t("meeting.showingDay", { count: dayMeetings.length + events.length }) : summary.data ? t("meeting.weekSummary", { today: summary.data.today, week: summary.data.next_7_days }) : " "}
                   </Text>
                 </>
               ) : null}
@@ -169,6 +185,8 @@ export default function CalendarScreen() {
           renderItem={({ item }) =>
             item.type === "now" ? (
               <NowLine now={now} locale={locale} />
+            ) : item.type === "event" ? (
+              <CalendarEventRow event={item.event} locale={locale} />
             ) : item.type === "header" ? (
               <Text variant="eyebrow" tone="muted" style={styles.day} accessibilityRole="header">
                 {headerLabel(item)}

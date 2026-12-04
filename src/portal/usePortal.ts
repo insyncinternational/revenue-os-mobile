@@ -55,7 +55,11 @@ export function usePortalDocuments() {
 }
 
 /** A customer action: runs it with the active token, says how it went, and refreshes this business's data. */
-export function usePortalAction<V, R>(fn: (token: string, vars: V) => Promise<R>, opts: { success?: string | ((r: R, v: V) => string | null); onDone?: (r: R, v: V) => void } = {}) {
+/** `onError` returns true when it has dealt with the error itself (no toast then). */
+export function usePortalAction<V, R>(
+  fn: (token: string, vars: V) => Promise<R>,
+  opts: { success?: string | ((r: R, v: V) => string | null); onDone?: (r: R, v: V) => void; onError?: (e: unknown, v: V) => boolean } = {},
+) {
   const slug = useSlug();
   const qc = useQueryClient();
   const toast = useToast();
@@ -68,8 +72,9 @@ export function usePortalAction<V, R>(fn: (token: string, vars: V) => Promise<R>
       void qc.invalidateQueries({ queryKey: portalKeys.all(slug) });
       opts.onDone?.(r, v);
     },
-    onError: (e) => {
+    onError: (e, v) => {
       haptics.warning();
+      if (opts.onError?.(e, v)) return;
       toast.show(userMessage(e), { kind: "error" });
     },
   });

@@ -1,17 +1,19 @@
 import { useState, type ReactNode } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { userMessage } from "@/api/errors";
+import { ApiError, userMessage } from "@/api/errors";
 import { dial } from "@/features/contacts/callFollowUp";
+import { callLength, callOutcomeLabel } from "@/features/calls/calls";
 import { dialable, fullName, headline, whatsappLink } from "@/features/contacts/contact";
+import { enquiryRows, leadStatusLabel, leadStatusOf } from "@/features/contacts/enquiry";
 import { tierTone, tierWord } from "@/features/contacts/tier";
 import { Timeline } from "@/features/contacts/Timeline";
-import { useAddNote, useContact } from "@/features/contacts/useContacts";
+import { useAddNote, useCallHistory, useContact, useMessagingChannels, useRequestReview } from "@/features/contacts/useContacts";
 import { TaskRow } from "@/features/tasks/TaskRow";
 import { useToggleTask } from "@/features/tasks/useTasks";
 import { getIntlLocale, t } from "@/i18n";
 import { dateTime, money } from "@/lib/format";
-import { openContactForm, openDeal, openDealForm, openInvoiceForm, openMeeting, openMeetingForm, openTaskForm } from "@/lib/navigate";
+import { openCall, openCallBrief, openCompose, openContactField, openContactForm, openDeal, openDealForm, openInvoiceForm, openMeeting, openMeetingForm, openTaskForm } from "@/lib/navigate";
 import { useCan, useModuleEnabled } from "@/session/workspace";
 import { useTheme } from "@/theme/ThemeProvider";
 import { channelColors, gutter, radius, space, type Palette } from "@/theme/tokens";
@@ -20,7 +22,7 @@ import { Badge } from "@/ui/Badge";
 import { ACTION_CIRCLE, ActionTiles, type TileAction } from "@/ui/ActionTiles";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
-import { Briefcase, Building, CalendarDays, CalendarPlus, ChevronRight, ICON_STROKE, KanbanSquare, ListTodo, Mail, MessageSquare, Pencil, Phone, Plus, Receipt, StickyNote, type IconComponent } from "@/ui/icons";
+import { Briefcase, Building, CalendarDays, CalendarPlus, ChevronRight, ClipboardList, ICON_STROKE, KanbanSquare, ListTodo, Mail, MessageSquare, Pencil, Phone, PhoneCall, Plus, Receipt, Star, StickyNote, Tag, UserRound, type IconComponent } from "@/ui/icons";
 import { IconButton } from "@/ui/IconButton";
 import { Input } from "@/ui/Input";
 import { PressableScale } from "@/ui/PressableScale";
@@ -28,15 +30,16 @@ import { Reveal } from "@/ui/Reveal";
 import { Screen } from "@/ui/Screen";
 import { Divider } from "@/ui/Section";
 import { DelayedFallback, Skeleton, SkeletonList } from "@/ui/Skeleton";
-import { ErrorState } from "@/ui/States";
+import { EmptyState, ErrorState } from "@/ui/States";
 import { Text } from "@/ui/Text";
 import { UnderlineTabs } from "@/ui/UnderlineTabs";
 import { Segments } from "@/ui/Meters";
 import { accentGradient } from "@/ui/Gloss";
 import { scoreTone } from "@/ui/scoreTone";
 import { WhatsAppIcon } from "@/ui/BrandIcons";
+import { showDialog } from "@/ui/Dialog";
 
-type Tab = "activity" | "deals" | "meetings" | "tasks";
+type Tab = "activity" | "deals" | "meetings" | "tasks" | "calls";
 
 /**
  * Everything about one person on one screen: their name large, the ways to reach them as tiles, the score, the
@@ -58,6 +61,13 @@ export default function ContactScreen() {
   const canEditTasks = useCan("tasks_edit");
   const canInvoice = useCan("invoices_edit");
   const canBook = meetingsOn && canBookMeeting;
+  const canAssign = useCan("contacts_assign");
+  const callsRead = useCan("calls_read");
+  const reviewsOn = useModuleEnabled("reviews");
+  // Sending from the workspace's own accounts needs leads:update, like editing.
+  const channels = useMessagingChannels(canEdit);
+  const calls = useCallHistory(id, callsRead);
+  const review = useRequestReview(id);
   const toggleTask = useToggleTask();
   const addNote = useAddNote(id);
   const [note, setNote] = useState("");
@@ -78,6 +88,25 @@ export default function ContactScreen() {
   const upcoming = pendingTasks.filter((x) => x.task_type === "meeting").sort((a, b) => Date.parse(a.due_at ?? "") - Date.parse(b.due_at ?? ""));
   const openTasks = pendingTasks.filter((x) => x.task_type !== "meeting");
   const dealList = deals.data?.deals ?? [];
+  const callList = calls.data?.calls ?? [];
+  const mailboxes = channels.data?.email ? channels.data.email_accounts.length : 0;
+  const numbers = channels.data?.whatsapp ? channels.data.whatsapp_accounts.length : 0;
+  const status = leadStatusOf(c);
+  const owner = c?.owner?.name?.trim() || c?.owner?.email || null;
+  const enquiry = enquiryRows(c);
+  // A review request goes by email or WhatsApp: ask which when both can reach them.
+  const askReview = () => {
+    const ways = [c?.email ? "email" : null, phone && numbers ? "whatsapp" : null].filter((x): x is "email" | "whatsapp" => !!x);
+    if (!ways.length) return;
+    showDialog({
+      title: t("contacts.reviewTitle"),
+      message: t("contacts.reviewMessage", { name }),
+      actions: [
+        ...ways.map((w) => ({ label: w === "email" ? t("contacts.reviewByEmail") : t("contacts.reviewByWhatsApp"), onPress: () => review.mutate(w) })),
+        { label: t("common.cancel"), style: "cancel" as const },
+      ],
+    });
+  };
 
   // The tabs this workspace has, each with its count (also the three numbers under the name).
   const tabs: { key: Tab; label: string; count?: number }[] = [
@@ -85,6 +114,8 @@ export default function ContactScreen() {
     ...(crm ? [{ key: "deals" as const, label: t("contacts.deals"), count: dealList.length }] : []),
     ...(meetingsOn ? [{ key: "meetings" as const, label: t("contacts.meetings"), count: upcoming.length }] : []),
     ...(crm ? [{ key: "tasks" as const, label: t("contacts.tasks"), count: openTasks.length }] : []),
+    // Only once there is a call to show: most workspaces never call from the app.
+    ...(callsRead && callList.length > 0 ? [{ key: "calls" as const, label: t("contacts.calls"), count: callList.length }] : []),
   ];
   // Only the ones with something in them: three big zeros say nothing (the tabs say "none yet" with a button).
   const stats = tabs.filter((x) => (x.count ?? 0) > 0);
@@ -97,11 +128,14 @@ export default function ContactScreen() {
   const reach = (
     [
       phone && { key: "call", label: t("contacts.call"), icon: Phone, run: () => dial(phone, id, name) },
-      c?.email && { key: "email", label: t("contacts.email"), icon: Mail, run: () => void Linking.openURL(`mailto:${c.email}`) },
-      wa && { key: "whatsapp", label: t("contacts.whatsapp"), glyph: <WhatsAppIcon size={22} color={channelColors.whatsapp} />, run: () => void Linking.openURL(wa) },
+      // From the workspace's own mailbox / WhatsApp number when one is connected (lands on the timeline), else the phone's apps.
+      c?.email && { key: "email", label: t("contacts.email"), icon: Mail, run: () => (mailboxes ? openCompose(id, "email", { name, to: c.email }) : void Linking.openURL(`mailto:${c.email}`)) },
+      wa && { key: "whatsapp", label: t("contacts.whatsapp"), glyph: <WhatsAppIcon size={22} color={channelColors.whatsapp} />, run: () => (numbers ? openCompose(id, "whatsapp", { name, wa }) : void Linking.openURL(wa)) },
       crm && canNote && { key: "note", label: t("contacts.note"), icon: StickyNote, run: () => { setTab("activity"); setNoteFocus((n) => n + 1); } },
       phone && { key: "text", label: t("contacts.text"), icon: MessageSquare, run: () => void Linking.openURL(`sms:${phone}`) },
       !phone && canEdit && { key: "phone", label: t("contacts.addPhone"), icon: Plus, run: () => openContactForm(id) },
+      callsRead && { key: "brief", label: t("contacts.brief"), icon: ClipboardList, run: () => openCallBrief(id, name, phone) },
+      reviewsOn && canEdit && (c?.email || (phone && numbers)) && { key: "review", label: t("contacts.review"), icon: Star, run: askReview },
       canInvoice && { key: "invoice", label: t("contacts.invoice"), icon: Receipt, run: () => openInvoiceForm({ leadId: id }) },
     ] as (TileAction | false | null | undefined | "")[]
   ).filter((r): r is TileAction => !!r);
@@ -116,7 +150,7 @@ export default function ContactScreen() {
         }}
       />
       <Screen
-        onRefresh={() => void Promise.all([contact.refetch(), timeline.refetch(), tasks.refetch(), deals.refetch()])}
+        onRefresh={() => void Promise.all([contact.refetch(), timeline.refetch(), tasks.refetch(), deals.refetch(), callsRead ? calls.refetch() : null])}
         refreshing={contact.isRefetching}
       >
         {!c ? (
@@ -126,7 +160,12 @@ export default function ContactScreen() {
             </DelayedFallback>
           ) : (
             <View style={styles.errorPad}>
-              <ErrorState message={userMessage(contact.error)} onRetry={() => void contact.refetch()} />
+              {/* Without "see everyone's leads", someone else's contact answers 404 like a deleted one. */}
+              {contact.error instanceof ApiError && contact.error.kind === "notFound" ? (
+                <EmptyState area="contacts" icon={UserRound} title={t("contacts.cantOpen")} message={t("contacts.notFoundOrNotYours")} />
+              ) : (
+                <ErrorState message={userMessage(contact.error)} onRetry={() => void contact.refetch()} />
+              )}
             </View>
           )
         ) : (
@@ -225,17 +264,64 @@ export default function ContactScreen() {
                     { icon: Phone, tone: TONES.success, label: t("contacts.phone"), value: c.phone, onPress: phone ? () => dial(phone, id, name) : undefined },
                     { icon: Building, tone: TONES.warning, label: t("contacts.company"), value: c.company },
                     { icon: Briefcase, tone: TONES.primary, label: t("contacts.role"), value: c.role },
-                  ] as { icon: IconComponent; tone: Tone; label: string; value: string | null; onPress?: () => void }[]
+                    // The web's lead status and owner: shown when set, or when this person may set them.
+                    { icon: Tag, tone: TONES.primary, label: t("contacts.status"), value: status || canEdit ? leadStatusLabel(status) : null, onEdit: canEdit ? () => openContactField(id, "status") : undefined },
+                    { icon: UserRound, tone: TONES.primary, label: t("contacts.owner"), value: owner ?? (canAssign ? t("contacts.noOwner") : null), onEdit: canAssign ? () => openContactField(id, "owner") : undefined },
+                  ] as { icon: IconComponent; tone: Tone; label: string; value: string | null; onPress?: () => void; onEdit?: () => void }[]
                 )
                   .filter((d) => d.value && d.value.trim())
                   .map((d, i, shown) => (
-                    <Detail key={d.label} icon={d.icon} tone={d.tone} label={d.label} value={d.value} onPress={d.onPress} last={i === shown.length - 1} />
+                    <Detail key={d.label} icon={d.icon} tone={d.tone} label={d.label} value={d.value} onPress={d.onPress} onEdit={d.onEdit} last={i === shown.length - 1} />
                   ))}
               </Card>
             </Reveal>
 
+            {/* Where the enquiry came from and what the AI made of it (website forms, ads, chat). */}
+            {enquiry.rows.length || enquiry.answers.length ? (
+              <Reveal index={1}>
+                <Text variant="headline" accessibilityRole="header" style={styles.cardTitle}>
+                  {t("contacts.enquiry")}
+                </Text>
+                <Card padded={false} style={styles.card}>
+                  {enquiry.rows.map((r, i) => (
+                    <View key={r.key}>
+                      {i > 0 ? <Divider inset={space.lg} /> : null}
+                      <View style={styles.enquiryRow}>
+                        <Text variant="caption" tone="muted">
+                          {r.label}
+                        </Text>
+                        <Text variant="body" selectable>
+                          {r.value}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                  {enquiry.answers.length ? (
+                    <View>
+                      {enquiry.rows.length ? <Divider inset={space.lg} /> : null}
+                      <View style={styles.enquiryRow}>
+                        <Text variant="caption" tone="muted">
+                          {t("contacts.enquiryAnswers")}
+                        </Text>
+                        {enquiry.answers.map((a, i) => (
+                          <View key={i} style={styles.answer}>
+                            <Text variant="footnote" tone="secondary" selectable>
+                              {a.question}
+                            </Text>
+                            <Text variant="body" selectable>
+                              {a.answer}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  ) : null}
+                </Card>
+              </Reveal>
+            ) : null}
+
             {/* Tabs: one list at a time instead of four stacked sections. */}
-            <Reveal index={1}>
+            <Reveal index={2}>
               <UnderlineTabs tabs={tabs} value={tab} onChange={setTab} style={styles.tabs} />
 
               <View style={styles.block}>
@@ -325,6 +411,36 @@ export default function ContactScreen() {
                   </TabList>
                 ) : null}
 
+                {tab === "calls" ? (
+                  <Card padded={false}>
+                    {callList.map((x, i) => {
+                      const title = callOutcomeLabel(x.outcome) ?? (x.source === "notes" ? t("calls.loggedCall") : x.campaign_name || t("calls.aiCall"));
+                      const meta = [x.started_at ? dateTime(x.started_at, locale) : null, callLength(x.duration_seconds), x.source === "campaign" && callOutcomeLabel(x.outcome) ? x.campaign_name : null].filter(Boolean).join(" · ");
+                      return (
+                        <View key={`${x.source}-${x.id}`}>
+                          {i > 0 ? <Divider inset={space.lg + 36 + space.md} /> : null}
+                          <PressableScale onPress={() => openCall(x.id, x.source, name)} accessibilityLabel={`${title}, ${meta}`} scaleTo={0.99} style={styles.row}>
+                            <View style={[styles.detailIcon, { backgroundColor: colors.surfaceTertiary }]}>
+                              <PhoneCall size={17} color={colors.text} strokeWidth={ICON_STROKE} />
+                            </View>
+                            <View style={styles.flex}>
+                              <Text variant="callout" weight="semibold" numberOfLines={1}>
+                                {title}
+                              </Text>
+                              {meta ? (
+                                <Text variant="footnote" tone="muted" numberOfLines={1}>
+                                  {meta}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <ChevronRight size={18} color={colors.textSubtle} strokeWidth={ICON_STROKE} />
+                          </PressableScale>
+                        </View>
+                      );
+                    })}
+                  </Card>
+                ) : null}
+
                 {tab === "tasks" ? (
                   <TabList
                     empty={t("contacts.noTasks")}
@@ -394,12 +510,14 @@ const TONES = {
   primary: NEUTRAL,
 } as const satisfies Record<string, Tone>;
 
-function Detail({ icon: Icon, tone, label, value, onPress, last }: { icon: IconComponent; tone: Tone; label: string; value: string | null; onPress?: () => void; last?: boolean }) {
+function Detail({ icon: Icon, tone, label, value, onPress, onEdit, last }: { icon: IconComponent; tone: Tone; label: string; value: string | null; onPress?: () => void; onEdit?: () => void; last?: boolean }) {
   const { colors } = useTheme();
   if (!value) return null;
+  // A field this person can change: the whole row opens its picker.
+  const Row = onEdit ? PressableScale : View;
   return (
     <>
-      <View style={styles.detail}>
+      <Row style={styles.detail} {...(onEdit ? { onPress: onEdit, accessibilityRole: "button" as const, accessibilityLabel: `${label}: ${value}`, scaleTo: 0.99 } : {})}>
         <View style={[styles.detailIcon, { backgroundColor: colors[tone.bg] }]}>
           <Icon size={17} color={colors[tone.fg]} strokeWidth={ICON_STROKE} />
         </View>
@@ -408,11 +526,12 @@ function Detail({ icon: Icon, tone, label, value, onPress, last }: { icon: IconC
             {label}
           </Text>
           {/* Plain text even when it can be tapped (email, phone): the brand colour is kept for highlights. */}
-          <Text variant="body" onPress={onPress} selectable numberOfLines={2}>
+          <Text variant="body" onPress={onPress} selectable={!onEdit} numberOfLines={2}>
             {value}
           </Text>
         </View>
-      </View>
+        {onEdit ? <ChevronRight size={18} color={colors.textSubtle} strokeWidth={ICON_STROKE} /> : null}
+      </Row>
       {!last ? <Divider inset={space.lg + 36 + space.md} /> : null}
     </>
   );
@@ -474,6 +593,9 @@ const styles = StyleSheet.create({
   stats: { flexDirection: "row", gap: space.sm, paddingHorizontal: gutter, marginBottom: space.md },
   stat: { flex: 1, minWidth: 0, borderRadius: radius.xl, paddingVertical: space.md + 2, paddingHorizontal: space.lg, gap: 2 },
   card: { marginHorizontal: gutter },
+  cardTitle: { paddingHorizontal: gutter, marginTop: space.xl, marginBottom: space.sm },
+  enquiryRow: { gap: 4, paddingHorizontal: space.lg, paddingVertical: space.md },
+  answer: { gap: 2, marginTop: space.sm },
   tabs: { marginTop: space.xl, marginBottom: space.md },
   block: { paddingHorizontal: gutter, gap: space.md },
   tabList: { gap: space.md },

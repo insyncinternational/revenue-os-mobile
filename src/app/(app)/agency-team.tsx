@@ -3,7 +3,7 @@ import { showDialog } from "@/ui/Dialog";
 import { Stack } from "expo-router";
 import { agencyApi } from "@/api/agency";
 import { userMessage } from "@/api/errors";
-import { openTeamInvite } from "@/features/agency/navigate";
+import { openAgencyAssign, openTeamInvite } from "@/features/agency/navigate";
 import { useAgencyAction, useAgencyTeam, useIsAgencyAdmin } from "@/features/agency/useAgency";
 import { getIntlLocale, t } from "@/i18n";
 import { confirm } from "@/lib/confirm";
@@ -58,7 +58,9 @@ export default function AgencyTeamScreen() {
       void confirm(`${change.label}?`, change.label, t("common.cancel")).then((ok) => ok && change.onPress());
       return;
     }
-    showDialog({ title: name, message: roleText(m.role), actions: [change, remove, { label: t("common.cancel"), style: "cancel" }] });
+    // Agency users work only the clients they're given; admins see every client.
+    const clients = m.role === "agency_user" && m.active ? [{ label: t("agency.assign.chooseClients"), onPress: () => openAgencyAssign("member", m.user_id, name) }] : [];
+    showDialog({ title: name, message: roleText(m.role), actions: [...clients, change, remove, { label: t("common.cancel"), style: "cancel" }] });
   };
 
   if (!team.data) {
@@ -94,7 +96,7 @@ export default function AgencyTeamScreen() {
                   {i > 0 ? <Divider inset={gutter + 36 + space.md} /> : null}
                   <ListRow
                     title={m.user_id === me ? t("agency.team.you", { name }) : name}
-                    subtitle={m.email}
+                    subtitle={m.role === "agency_user" && m.active ? [m.email, (m.client_ids.length === 1 ? t("agency.assign.clientCountOne") : t("agency.assign.clientCount", { count: m.client_ids.length }))].filter(Boolean).join(" · ") : m.email}
                     meta={m.last_active_at ? relativeTime(m.last_active_at, locale) : null}
                     ellipsize="middle"
                     leading={<Avatar name={name} size={36} />}

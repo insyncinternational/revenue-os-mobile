@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { userMessage } from "@/api/errors";
 import { approvePayload, confidencePercent, draftLeadName, humanize, isApprovable, variantText, type DraftVariant } from "@/features/approvals/approvals";
-import { useDecideDraft, useDraft } from "@/features/approvals/useApprovals";
+import { useDecideDraft, useDraft, useRetryDraft } from "@/features/approvals/useApprovals";
 import { getIntlLocale, t } from "@/i18n";
 import { dateTime, relativeTime } from "@/lib/format";
 import { openContact } from "@/lib/navigate";
@@ -18,7 +18,7 @@ import { useAreaHeaderStyle } from "@/ui/Backdrop";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { ChannelBadge, channelLabel } from "@/ui/ChannelIcon";
-import { CalendarClock, Check, ICON_STROKE, Sparkles, UserRound, X } from "@/ui/icons";
+import { CalendarClock, Check, ICON_STROKE, RotateCcw, Sparkles, UserRound, X } from "@/ui/icons";
 import { Input } from "@/ui/Input";
 import { Screen } from "@/ui/Screen";
 import { SectionHeader } from "@/ui/Section";
@@ -68,7 +68,10 @@ function DraftReview({ draft, refreshing, onRefresh }: { draft: AiDraft; refresh
   const headerStyle = useAreaHeaderStyle("today");
   const locale = getIntlLocale();
   const decide = useDecideDraft();
-  const canDecide = useCan("ai_drafts_decide") && isApprovable(draft);
+  const mayDecide = useCan("ai_drafts_decide");
+  const canDecide = mayDecide && isApprovable(draft);
+  const retry = useRetryDraft();
+  const canRetry = mayDecide && draft.status === "failed";
   const hasB = Boolean(draft.proposed_body_b?.trim());
   const [variant, setVariant] = useState<DraftVariant>("a");
   // null until the reviewer types: until then the text follows the draft (the list copy, then the full one).
@@ -215,6 +218,13 @@ function DraftReview({ draft, refreshing, onRefresh }: { draft: AiDraft; refresh
               />
             </View>
           )
+        ) : canRetry ? (
+          <View style={styles.actions}>
+            <Button label={t("approvals.retry")} icon={RotateCcw} loading={retry.isPending} onPress={() => retry.mutate(draft.id)} fullWidth />
+            <Text variant="footnote" tone="muted" align="center">
+              {t("approvals.retryHint")}
+            </Text>
+          </View>
         ) : (
           <Text variant="footnote" tone="muted" align="center" style={styles.actions}>
             {isApprovable(draft) ? t("approvals.viewOnly") : draft.status === "failed" ? t("approvals.failedHint") : t("approvals.alreadyDecided")}

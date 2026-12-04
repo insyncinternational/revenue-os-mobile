@@ -34,6 +34,13 @@ export function campaignTotals(c: Campaign): { leads: number; sent: number; repl
   return { leads: num(c.leads), sent, replies, replyRate: sent > 0 ? Math.round((replies / sent) * 1000) / 10 : null };
 }
 
+/** AI call results once a call step has dialled anyone; null otherwise. */
+export function campaignCallStats(c: Campaign): { placed: number; answered: number; interested: number; meetings: number } | null {
+  const placed = num(c.call_initiated);
+  if (!(placed > 0)) return null;
+  return { placed, answered: num(c.call_answered), interested: num(c.call_interested), meetings: num(c.call_meetings_booked) };
+}
+
 /** Share of the audience reached (0–1), null before it starts. */
 export function reachedShare(c: Pick<Campaign, "progress">): number | null {
   const p = c.progress;

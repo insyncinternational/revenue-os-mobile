@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { orderedStages } from "@/features/pipeline/pipeline";
-import { useDeal, useMoveDeal, usePipelineBoard } from "@/features/pipeline/usePipeline";
+import { useDeal, useDealStages, useMoveDeal, usePipelineBoard } from "@/features/pipeline/usePipeline";
 import { lostReasonLabel } from "@/features/pipeline/labels";
 import { t } from "@/i18n";
 import { haptics } from "@/lib/haptics";
@@ -23,14 +22,15 @@ export default function MoveDeal() {
   const id = Number(raw) || 0;
   const { colors } = useTheme();
   const { deal } = useDeal(id);
-  const { bootstrap, board } = usePipelineBoard();
+  const { bootstrap } = usePipelineBoard();
   const move = useMoveDeal();
   const [picked, setLostStage] = useState<Stage | null>(null);
   const [askReason, setAskReason] = useState(lost === "1");
   const [reason, setReason] = useState<string | null>(null);
 
   const d = deal.data?.deal;
-  const stages = orderedStages(board.data?.stages ?? bootstrap.data?.stages ?? []).filter((s) => !d?.pipeline_id || s.pipeline_id === d.pipeline_id);
+  // The deal's own pipeline, not the one picked on the board.
+  const stages = useDealStages(d?.pipeline_id);
   // Opened from "Lost": straight to the reason, using this pipeline's lost stage.
   const lostStage = picked ?? (askReason ? (stages.find((s) => s.is_lost) ?? null) : null);
   const reasons = bootstrap.data?.lost_reasons ?? ["Price", "Competitor", "No Response", "Timeline", "Budget", "Other"];

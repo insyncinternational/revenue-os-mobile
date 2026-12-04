@@ -32,6 +32,16 @@ export function openInviteClient(): void {
   router.push("/agency-invite");
 }
 
+/** Which clients an agency user works on (mode member), or which agency users work on a client (mode client). */
+export function openAgencyAssign(mode: "member" | "client", id: number, name: string): void {
+  router.push({ pathname: "/agency-assign", params: mode === "member" ? { mode, userId: String(id), name } : { mode, clientId: String(id), name } });
+}
+
+/** Ask Lea about the agency. */
+export function openAgencyLea(): void {
+  router.push("/agency-lea");
+}
+
 export function openAgencyTeam(): void {
   router.push("/agency-team");
 }

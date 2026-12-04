@@ -22,10 +22,17 @@ export default function NotificationSettings() {
   const prefs = useNotificationPreferences();
   const set = useSetPreference();
   const [permission, setPermission] = useState<PushPermission | null>(null);
+  // Allowed on the phone but not registered with the server: nothing can reach it, so say so (it used to look on).
+  const [registered, setRegistered] = useState<boolean | null>(null);
+  const register = () => void registerForPush().then(setRegistered);
 
   // Re-checked when the user comes back from the phone's Settings.
   useEffect(() => {
-    const check = () => void pushPermission().then(setPermission);
+    const check = () =>
+      void pushPermission().then((p) => {
+        setPermission(p);
+        if (p === "granted") void registerForPush().then(setRegistered);
+      });
     check();
     const sub = AppState.addEventListener("change", (s) => s === "active" && check());
     return () => sub.remove();
@@ -34,8 +41,8 @@ export default function NotificationSettings() {
   const allow = async () => {
     if (permission === "denied") return void Linking.openSettings();
     const result = await askForPush();
-    setPermission(result);
-    if (result === "granted") void registerForPush();
+    setPermission(result === "not_registered" ? "granted" : result);
+    setRegistered(result === "granted" ? true : result === "not_registered" ? false : null);
   };
 
   return (
@@ -52,6 +59,11 @@ export default function NotificationSettings() {
             <Text variant="footnote" tone="muted">
               {t("notifSettings.unsupported")}
             </Text>
+          </View>
+        ) : permission === "granted" && registered === false ? (
+          <View style={styles.block}>
+            <Banner kind="warning" message={t("notifSettings.notRegistered")} />
+            <Button label={t("common.retry")} variant="secondary" onPress={register} />
           </View>
         ) : null}
 

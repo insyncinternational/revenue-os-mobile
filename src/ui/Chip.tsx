@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useTheme } from "@/theme/ThemeProvider";
 import { gutter, radius, space } from "@/theme/tokens";
@@ -52,8 +53,8 @@ export function Chip({ label, selected, count, icon: Icon, onPress }: ChipProps)
 
 export type FilterOption<K extends string> = { key: K; label: string; count?: number; icon?: IconComponent };
 
-/** One-line, horizontally scrolling filter row (single choice). Bleeds to the screen edges. */
-export function FilterChips<K extends string>({ options, value, onChange }: { options: FilterOption<K>[]; value: K; onChange: (k: K) => void }) {
+/** One-line, horizontally scrolling filter row (single choice). Bleeds to the screen edges. `extra` goes at the end. */
+export function FilterChips<K extends string>({ options, value, onChange, extra }: { options: FilterOption<K>[]; value: K; onChange: (k: K) => void; extra?: ReactNode }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} keyboardShouldPersistTaps="handled">
       {options.map((o) => (
@@ -71,6 +72,7 @@ export function FilterChips<K extends string>({ options, value, onChange }: { op
           }}
         />
       ))}
+      {extra}
       <View style={styles.endSpacer} />
     </ScrollView>
   );

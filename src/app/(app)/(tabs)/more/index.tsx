@@ -1,7 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { AccountSettings } from "@/features/account/AccountSettings";
-import { useMyAgencies } from "@/features/agency/useAgency";
+import { useAgencyHomeWorkspace, useMyAgencies } from "@/features/agency/useAgency";
 import { backToAgency } from "@/features/agency/openClient";
 import { t, type TranslationKey } from "@/i18n";
 import { pickAgency } from "@/features/agency/agency";
@@ -13,7 +13,8 @@ import { useMyTaskCount } from "@/features/tasks/useTasks";
 import { useApprovalCount, useDraftsVisible } from "@/features/approvals/useApprovals";
 import { campaignStatus } from "@/features/campaigns/campaign";
 import { useCampaigns, useCampaignsVisible } from "@/features/campaigns/useCampaigns";
-import { openApprovals, openCalendar, openCampaigns, openInvoices, openTasks } from "@/lib/navigate";
+import { openAiAgents, openApprovals, openCalendar, openCampaigns, openInbound, openInvoices, openLea, openTasks, openTeamReport } from "@/lib/navigate";
+import { useInbound } from "@/features/team/useTeam";
 import { useCan, useModuleEnabled, useWorkspaceAccess } from "@/session/workspace";
 import { useTheme } from "@/theme/ThemeProvider";
 import { gutter, radius, space } from "@/theme/tokens";
@@ -21,14 +22,18 @@ import { Badge, CountBadge } from "@/ui/Badge";
 import { Card } from "@/ui/Card";
 import {
   ArrowLeftRight,
+  Bot,
   Building,
   Bell,
   CalendarDays,
   ICON_STROKE,
+  Inbox,
   ListChecks,
   Receipt,
   Send,
   ShieldCheck,
+  Sparkles,
+  Users,
   type IconComponent,
 } from "@/ui/icons";
 import { Divider, SectionHeader } from "@/ui/Section";
@@ -66,7 +71,14 @@ export default function More() {
   const liveCampaigns = (useCampaigns(showCampaigns).data ?? []).filter((c) => !c.archived_at && campaignStatus(c) === "running").length;
   // Shown where the AI SDR is on, or whenever an agent has something waiting.
   const showApprovals = useDraftsVisible() || approvals > 0;
+  const showAgents = useCan("ai_drafts_read");
+  // People who reached out and still wait for an answer (the same list the Inbound screen opens on).
+  const showInbound = showTasks;
+  const waitingInbound = useInbound("needs_follow_up", false, showInbound).data?.counts.needs_follow_up ?? 0;
 
+  // The agency's own workspace is opened through the agency too, but it isn't one of its clients.
+  const homeId = useAgencyHomeWorkspace(access?.agency?.id ?? 0, access?.source === "agency").data?.base_id ?? null;
+  const isAgencyHome = access != null && homeId === access.workspace.id;
   const workspaceName = access?.workspace.name ?? "…";
   const clientName = access?.client?.name && access.client.name !== workspaceName ? access.client.name : null;
 
@@ -99,7 +111,7 @@ export default function More() {
             {access ? (
               <View style={[styles.badge, { backgroundColor: colors.heroGlass }]}>
                 <Text variant="caption" weight="semibold" numberOfLines={1} style={{ color: colors.onHero }}>
-                  {[roleLabel(access.role), access.client?.name ?? access.workspace.name].filter(Boolean).join(" · ")}
+                  {[roleLabel(access.role), access.workspace.name ?? access.client?.name].filter(Boolean).join(" · ")}
                 </Text>
               </View>
             ) : null}
@@ -116,7 +128,10 @@ export default function More() {
               showCalendar && { id: "calendar", label: t("more.calendar"), icon: CalendarDays, fg: colors.text, bg: colors.surfaceSecondary, count: toRecord, onPress: openCalendar },
               showTasks && { id: "tasks", label: t("more.tasks"), icon: ListChecks, fg: colors.text, bg: colors.surfaceSecondary, count: myTasks, onPress: openTasks },
               showInvoices && { id: "invoices", label: t("more.invoices"), icon: Receipt, fg: colors.text, bg: colors.surfaceSecondary, count: overdueInvoices, onPress: openInvoices },
+              showInbound && { id: "inbound", label: t("inbound.title"), icon: Inbox, fg: colors.text, bg: colors.surfaceSecondary, count: waitingInbound, onPress: openInbound },
               showCampaigns && { id: "campaigns", label: t("campaigns.title"), icon: Send, fg: colors.text, bg: colors.surfaceSecondary, count: liveCampaigns, onPress: openCampaigns },
+              { id: "lea", label: t("more.lea"), icon: Sparkles, fg: colors.text, bg: colors.surfaceSecondary, onPress: openLea },
+              showAgents && { id: "agents", label: t("more.aiAgents"), icon: Bot, fg: colors.text, bg: colors.surfaceSecondary, onPress: openAiAgents },
             ] as (WorkTileProps | false)[]
           )
             .filter((x): x is WorkTileProps => x !== false)
@@ -129,7 +144,7 @@ export default function More() {
         <Card padded={false} style={styles.card}>
           <ListRow
             title={clientName ?? workspaceName}
-            subtitle={clientName ? workspaceName : access?.source === "agency" ? t("workspace.viaAgency") : null}
+            subtitle={isAgencyHome ? t("agency.home.hint") : clientName ? workspaceName : access?.source === "agency" ? t("workspace.viaAgency") : null}
             chevron
             onPress={() => router.push("/switcher")}
             accessibilityHint={t("workspace.title")}
@@ -138,8 +153,22 @@ export default function More() {
                 <ArrowLeftRight size={18} color={colors.text} strokeWidth={ICON_STROKE + 0.25} />
               </View>
             }
-            trailing={access?.source === "agency" ? <Badge label={t("workspace.clients")} tone="brand" /> : undefined}
+            trailing={access?.source === "agency" && !isAgencyHome ? <Badge label={t("workspace.clients")} tone="brand" /> : undefined}
           />
+          {showTasks ? <Divider inset={gutter + 36 + space.md} /> : null}
+          {showTasks ? (
+            <ListRow
+              title={t("team.title")}
+              subtitle={t("more.teamHint")}
+              chevron
+              onPress={openTeamReport}
+              leading={
+                <View style={[styles.rowIcon, { backgroundColor: colors.surfaceSecondary }]}>
+                  <Users size={18} color={colors.text} strokeWidth={ICON_STROKE + 0.25} />
+                </View>
+              }
+            />
+          ) : null}
           {agencyId ? <Divider inset={gutter + 36 + space.md} /> : null}
           {agencyId ? (
             <ListRow

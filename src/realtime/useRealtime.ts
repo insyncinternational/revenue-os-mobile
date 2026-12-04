@@ -10,6 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { io, type Socket } from "socket.io-client";
 import { api } from "@/api/client";
 import { API_ORIGIN } from "@/api/config";
+import { clearReadDelivered } from "@/push/push";
 import { keys } from "@/query/keys";
 import { useSession } from "@/session/sessionStore";
 
@@ -44,12 +45,16 @@ export function useRealtime(): void {
       // Anything missed while disconnected: refresh what's on screen.
       void qc.invalidateQueries({ queryKey: ["inbox"] });
       void qc.invalidateQueries({ queryKey: ["notifications"] });
+      // "Read" events sent while the app was closed or in the background never arrived: catch the shade up.
+      void clearReadDelivered();
     });
 
     socket.on("inbox:updated", (e: InboxUpdated) => {
       if (e.base_id !== baseRef.current) return;
       void qc.invalidateQueries({ queryKey: keys.inbox.all(e.base_id) });
       if (e.item_id) void qc.invalidateQueries({ queryKey: keys.inbox.conversation(e.base_id, e.item_id) });
+      // A new message in this conversation is worth a new suggestion (only reloads while the panel is open).
+      if (e.item_id && e.kind === "message") void qc.invalidateQueries({ queryKey: keys.inbox.copilot(e.base_id, e.item_id) });
     });
 
     // An AI agent action was parked for approval or decided elsewhere (the web, another phone).
@@ -58,10 +63,21 @@ export function useRealtime(): void {
       void qc.invalidateQueries({ queryKey: keys.approvals.actions(e.base_id) });
     });
 
-    socket.on("notification", () => {
+    socket.on("notification", (n?: { metadata?: { category?: unknown; meeting_id?: unknown } | null }) => {
       void qc.invalidateQueries({ queryKey: ["notifications"] });
       // New AI drafts arrive as notifications (no socket event of their own).
       if (baseRef.current) void qc.invalidateQueries({ queryKey: keys.approvals.drafts(baseRef.current) });
+      // A meeting booked elsewhere (the web, Slotwise, the customer portal): the calendar shows it now, not after its cache runs out.
+      if (baseRef.current && (n?.metadata?.category === "meeting" || n?.metadata?.meeting_id != null)) {
+        void qc.invalidateQueries({ queryKey: keys.meetings.all(baseRef.current) });
+      }
+    });
+
+    // Read somewhere else (the web, another phone, or this app's own tap echoing back): counts and lists catch up,
+    // and the phone's notification shade lets go of them.
+    socket.on("notifications:read", () => {
+      void qc.invalidateQueries({ queryKey: ["notifications"] });
+      void clearReadDelivered();
     });
 
     const connectIfActive = (state: string) => {

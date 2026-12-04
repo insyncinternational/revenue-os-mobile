@@ -34,7 +34,8 @@ export default function ChangePasswordScreen() {
   const [again, setAgain] = useState("");
   const [tried, setTried] = useState(false);
   const tooShort = next.length > 0 && next.length < MIN;
-  const mismatch = again.length > 0 && again !== next;
+  // Also once Save was tapped with the repeat left empty: Save did nothing and said nothing.
+  const mismatch = (again.length > 0 || tried) && again !== next;
 
   const change = useMutation({
     mutationFn: () => authApi.changePassword(current, next),

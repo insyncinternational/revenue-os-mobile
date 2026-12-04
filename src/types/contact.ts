@@ -14,6 +14,17 @@ export type Contact = {
   notes: string | null;
   owner_id: number | null;
   owner?: { id: number; name: string | null; email: string; avatar_url: string | null } | null;
+  /** Everyone who owns it, main owner first. */
+  owner_ids?: number[];
+  /** How the enquiry came in (website_form, meta_lead_ad…); null on older rows. */
+  lead_source?: string | null;
+  practice_area?: string | null;
+  source_campaign?: string | null;
+  source_ad_set?: string | null;
+  /** "Lead status" lives here (lowercase key). */
+  custom_fields?: Record<string, unknown> | null;
+  /** Free-form JSON (sometimes a string); the AI's qualification sits under `qualification`. */
+  enrichment?: unknown;
   last_activity_at?: string | null;
   last_activity_type?: string | null;
   createdAt?: string;
@@ -53,6 +64,8 @@ export type CrmTask = {
   lead_id: number | null;
   deal_id: number | null;
   join_url?: string | null;
+  /** When the assignee gets a "due soon" notification and email (null: no reminder). */
+  reminder_at?: string | null;
   assignee_id?: number | null;
   assignees?: { id: number; name: string | null; email: string | null }[];
   /** Who the task is about. */
@@ -69,6 +82,8 @@ export type TaskInput = {
   lead_id: number | null;
   deal_id: number | null;
   description: string;
+  /** Left out: unchanged. null (edit only): turn the reminder off. */
+  reminder_at?: string | null;
 };
 
 export type DealSummary = {

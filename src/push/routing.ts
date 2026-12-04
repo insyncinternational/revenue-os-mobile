@@ -1,4 +1,4 @@
-import { appLinkFor, meetingIdIn, type AppLink } from "@/lib/links";
+import { appLinkFor, callIdIn, contactIdIn, conversationIdIn, dealIdIn, meetingIdIn, type AppLink } from "@/lib/links";
 
 /** The routing ids the backend puts in a push (revenue-os-backend services/mobile/mobilePush.service.ts). */
 export type PushData = {
@@ -45,6 +45,8 @@ export type PushRoute = {
   /** The record itself, when the push is about one deal, task or contact (opened instead of their list). */
   deal: number | null;
   task: number | null;
+  /** An AI call's result ("/calls?call_id="): the call itself, as the in-app list opens it. */
+  call: number | null;
   contact: number | null;
   link: AppLink;
 };
@@ -60,20 +62,23 @@ const idOf = (v: unknown): number | null => {
  */
 export function routeForPush(data: PushData | null | undefined): PushRoute {
   const baseId = typeof data?.base_id === "number" && data.base_id > 0 ? data.base_id : null;
-  const conversation = conversationIdOf(data);
+  const conversation = conversationIdOf(data) ?? conversationIdIn(data?.action_url);
   const meeting = conversation ? null : meetingIdOf(data);
   // A hand-off names its draft too, but the person replies in the conversation — that wins.
   const approval = conversation || meeting ? null : approvalIdOf(data);
   const fromUrl = appLinkFor(data?.action_url);
   // One record, most specific first: a deal (its contact is on it), else a task, else the contact.
   const general = conversation || meeting || approval;
-  const deal = general ? null : idOf(data?.deal_id);
+  const deal = general ? null : (idOf(data?.deal_id) ?? dealIdIn(data?.action_url));
   const task = general || deal ? null : idOf(data?.task_id);
-  const contact = general || deal || task ? null : idOf(data?.lead_id);
-  const at = (link: AppLink): PushRoute => ({ baseId, conversation, meeting, approval, deal, task, contact, link });
+  const call = general || deal || task ? null : callIdIn(data?.action_url);
+  const contact = general || deal || task || call ? null : (idOf(data?.lead_id) ?? contactIdIn(data?.action_url));
+  const at = (link: AppLink): PushRoute => ({ baseId, conversation, meeting, approval, deal, task, call, contact, link });
   if (conversation) return at("/inbox");
   if (meeting) return at("/calendar");
   if (approval) return at("/approvals");
+  // A deal opens over the pipeline, whatever the web link's page.
+  if (deal) return at("/pipeline");
   if (fromUrl) return at(fromUrl);
   if (data?.category === "inbox") return at("/inbox");
   if (data?.task_id) return at("/tasks");

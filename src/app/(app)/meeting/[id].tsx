@@ -3,6 +3,7 @@ import { Linking, StyleSheet, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { userMessage } from "@/api/errors";
 import { phaseLabel } from "@/features/calendar/MeetingRow";
+import { dial } from "@/features/contacts/callFollowUp";
 import { canJoin, hoursUntil, meetingPhase, type MeetingPhase } from "@/features/calendar/schedule";
 import { useMeeting, useMeetingAction } from "@/features/calendar/useMeetings";
 import { getIntlLocale, t } from "@/i18n";
@@ -135,6 +136,11 @@ export default function MeetingScreen() {
   const glyph = (Icon: IconComponent, color: string) => <Icon size={21} color={color} strokeWidth={ICON_STROKE + 0.25} />;
   const join: BarAction = { key: "join", label: t("today.join"), icon: Video, run: () => void Linking.openURL(m.join_url!) };
   const reschedule: BarAction = { key: "reschedule", label: t("meeting.reschedule"), icon: CalendarClock, run: () => openMeetingForm({ rescheduleId: id }) };
+  // A Slotwise booking is moved or cancelled on Slotwise (the server refuses it here); its page is linked below.
+  const slotwise = m.source === "slotwise";
+  const move: BarAction[] = slotwise ? [] : [reschedule];
+  const cancelAction: BarAction[] = slotwise ? [] : [{ key: "cancel", label: t("meeting.cancel"), glyph: glyph(CalendarX, colors.danger), run: () => void cancel() }];
+  const [firstUpcoming, ...moreUpcoming] = [...(joinable ? [join] : []), ...move, ...cancelAction];
   const bar: { main: BarAction; more: BarAction[] } | null = !canEdit
     ? joinable
       ? { main: join, more: [] }
@@ -142,13 +148,12 @@ export default function MeetingScreen() {
     : started || phase === "needs_outcome"
       ? {
           main: { key: "attended", label: t("meeting.attended"), icon: CheckCircle2, run: () => openMeetingOutcome(id, "attended") },
-          more: [{ key: "noShow", label: t("meeting.noShow"), glyph: glyph(UserX, colors.warning), run: () => openMeetingOutcome(id, "no_show") }, ...(joinable ? [join] : []), reschedule],
+          more: [{ key: "noShow", label: t("meeting.noShow"), glyph: glyph(UserX, colors.warning), run: () => openMeetingOutcome(id, "no_show") }, ...(joinable ? [join] : []), ...move],
         }
       : pending
-        ? {
-            main: joinable ? join : reschedule,
-            more: [...(joinable ? [reschedule] : []), { key: "cancel", label: t("meeting.cancel"), glyph: glyph(CalendarX, colors.danger), run: () => void cancel() }],
-          }
+        ? firstUpcoming
+          ? { main: firstUpcoming, more: moreUpcoming }
+          : null
         : m.status === "completed" && m.outcome !== "no_show"
           ? {
               main: { key: "notes", label: m.notes ? t("meeting.editNotes") : t("meeting.addNotes"), icon: StickyNote, run: () => openMeetingOutcome(id, "attended") },
@@ -214,7 +219,13 @@ export default function MeetingScreen() {
                   <ChevronRight size={18} color={colors.textSubtle} strokeWidth={ICON_STROKE} />
                 </PressableScale>
                 {m.contact_phone ? (
-                  <RowAction icon={Phone} label={`${t("contacts.call")} ${who ?? ""}`} tone="success" onPress={() => void Linking.openURL(`tel:${m.contact_phone}`)} />
+                  <RowAction
+                    icon={Phone}
+                    label={`${t("contacts.call")} ${who ?? ""}`}
+                    tone="success"
+                    // A contact's call asks how it went afterwards, like every other Call button.
+                    onPress={() => (m.lead_id ? dial(m.contact_phone!.replace(/[^\d+]/g, ""), m.lead_id, who ?? "") : void Linking.openURL(`tel:${m.contact_phone}`))}
+                  />
                 ) : m.contact_email ? (
                   <RowAction icon={Mail} label={`${t("contacts.email")} ${who ?? ""}`} tone="info" onPress={() => void Linking.openURL(`mailto:${m.contact_email}`)} />
                 ) : null}

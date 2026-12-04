@@ -2,9 +2,9 @@ import { StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { AccountSettings } from "@/features/account/AccountSettings";
 import { AgencyHeader } from "@/features/agency/AgencyHeader";
-import { openAgencyActivity, openAgencyBilling, openAgencyReports, openAgencyTeam } from "@/features/agency/navigate";
+import { openAgencyActivity, openAgencyBilling, openAgencyLea, openAgencyReports, openAgencyTeam } from "@/features/agency/navigate";
 import { AGENCY_CURRENCY } from "@/features/agency/agency";
-import { useAgencyBilling, useAgencyInfo, useAgencyReports, useAgencyTeam, useIsAgencyAdmin } from "@/features/agency/useAgency";
+import { useAgencyBilling, useAgencyCan, useAgencyInfo, useAgencyReports, useAgencyTeam, useIsAgencyAdmin, useOpenHomeWorkspace } from "@/features/agency/useAgency";
 import { getIntlLocale, t } from "@/i18n";
 import { money } from "@/lib/format";
 import { useSession } from "@/session/sessionStore";
@@ -14,7 +14,7 @@ import { Avatar } from "@/ui/Avatar";
 import { Card } from "@/ui/Card";
 import { HeroCard } from "@/ui/HeroCard";
 import { PressableScale } from "@/ui/PressableScale";
-import { Activity, ArrowLeftRight, BarChart, CreditCard, ICON_STROKE, Users, type IconComponent } from "@/ui/icons";
+import { Activity, ArrowLeftRight, BarChart, Building, CreditCard, ICON_STROKE, Sparkles, Users, type IconComponent } from "@/ui/icons";
 import { ListRow } from "@/ui/ListRow";
 import { Screen } from "@/ui/Screen";
 import { SectionHeader } from "@/ui/Section";
@@ -38,11 +38,16 @@ export default function AgencyAccount() {
   const won = useAgencyReports(30).data?.totals.won_value;
   const renew = billing?.billing_period_end ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(billing.billing_period_end)) : null;
 
+  // The agency's own CRM, inbox and meetings (admins always; staff when given the scope).
+  const canHome = useAgencyCan("use_agency_workspace");
+  const home = useOpenHomeWorkspace();
   const tiles: ({ key: string; title: string; detail: string; icon: IconComponent; onPress: () => void; people?: string[] } | false)[] = [
+    canHome && { key: "home", title: t("agency.home.title"), detail: home.isPending ? t("agency.home.opening") : t("agency.home.hint"), icon: Building, onPress: () => !home.isPending && home.mutate() },
     { key: "team", title: t("agency.team.title"), detail: t("agency.team.hint"), icon: Users, onPress: openAgencyTeam, people: team?.members.map((m) => m.name || m.email || "?") },
     admin && { key: "billing", title: t("agency.billing.title"), detail: billing ? [billing.plan_name, renew ? t("agency.billing.renews", { date: renew }) : null].filter(Boolean).join(" · ") : t("agency.billing.hint"), icon: CreditCard, onPress: openAgencyBilling },
     { key: "reports", title: t("agency.reports.title"), detail: won != null && won > 0 ? t("agency.top.won", { amount: money(won, AGENCY_CURRENCY, locale, { compact: won >= 100_000 }) }) : t("agency.reports.hint"), icon: BarChart, onPress: () => openAgencyReports() },
     admin && { key: "activity", title: t("agency.activity.title"), detail: t("agency.activity.hint"), icon: Activity, onPress: openAgencyActivity },
+    { key: "lea", title: t("agencyLea.title"), detail: t("agencyLea.hint"), icon: Sparkles, onPress: openAgencyLea },
   ];
   const shown = tiles.filter((r): r is Exclude<(typeof tiles)[number], false> => r !== false);
 

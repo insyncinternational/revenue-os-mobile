@@ -7,11 +7,14 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { haptics } from "@/lib/haptics";
 import { inboxApi } from "@/api/inbox";
 import { ApiError, userMessage } from "@/api/errors";
+import { assistPath } from "@/features/inbox/assist";
+import { AssistPanel } from "@/features/inbox/AssistPanel";
 import { Bubble } from "@/features/inbox/Bubble";
 import type { ReplyAttachment } from "@/features/inbox/attachments";
+import { dial } from "@/features/contacts/callFollowUp";
 import { Composer } from "@/features/inbox/Composer";
 import { contactName, threadRows } from "@/features/inbox/list";
-import { useConversation, useInboxAction, useSendReply, type PendingMessage } from "@/features/inbox/useInbox";
+import { useConversation, useCopilot, useInboxAction, useSendReply, useTakeover, type PendingMessage } from "@/features/inbox/useInbox";
 import { getIntlLocale, t } from "@/i18n";
 import { useActiveBaseId, useCan } from "@/session/workspace";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -23,7 +26,7 @@ import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { ChannelGlyph, channelLabel } from "@/ui/ChannelIcon";
 import { Chip } from "@/ui/Chip";
-import { Archive, FileText, ICON_STROKE, Mail, Phone, UserRound, type IconComponent } from "@/ui/icons";
+import { Archive, Bot, FileText, ICON_STROKE, Mail, Phone, UserRound, type IconComponent } from "@/ui/icons";
 import { PressableScale } from "@/ui/PressableScale";
 import { IconButton } from "@/ui/IconButton";
 import { ListRow } from "@/ui/ListRow";
@@ -44,6 +47,10 @@ export default function Conversation() {
   const send = useSendReply(itemId);
   const canReply = useCan("inbox_reply");
   const canManage = useCan("inbox_manage");
+  // Taking over pauses the Reply Agent (ai_sdr:update); an email thread also needs inbox:update.
+  const canDecide = useCan("ai_drafts_decide");
+  const [assistOpen, setAssistOpen] = useState(false);
+  const [draft, setDraft] = useState<{ text: string; key: number } | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   // Follows the newest message only when it should: on open, right after sending, or while the reader
   // is already at the bottom. Reading further up is never interrupted by a refetch or an image loading.
@@ -64,9 +71,14 @@ export default function Conversation() {
   const waDefault = waOptions.find((o) => o.integration_id === item?.whatsapp_from?.integration_id) ?? null;
   const waSelected = waAccount ?? waDefault ?? waOptions[0] ?? null;
   const baseId = useActiveBaseId();
+  const hasAssist = !!item?.lead_id && !!item && !!assistPath(item);
+  const copilot = useCopilot(item, assistOpen && hasAssist);
+  const takeover = useTakeover(item);
+  const canTakeover = canDecide && (item?.channel !== "email" || canManage);
+  const nextQuestion = copilot.data?.available ? (copilot.data.qualification?.next_question?.label ?? null) : null;
   const rewrite = async (text: string, mode: RewriteMode) => {
     try {
-      return (await inboxApi.rewrite(baseId!, text, mode)).text;
+      return (await inboxApi.rewrite(baseId!, text, mode, nextQuestion)).text;
     } catch (e) {
       toast.show(userMessage(e), { kind: "error" });
       throw e;
@@ -126,18 +138,23 @@ export default function Conversation() {
           headerTitle: () => title,
           headerTitleAlign: "center",
           headerRight: () =>
-            item && canManage ? (
-              <IconButton
-                icon={Archive}
-                label={t("inbox.archive")}
-                circle
-                size={20}
-                onPress={() => {
-                  act.mutate({ id: item.id, action: "archive" });
-                  toast.show(t("inbox.archivedToast"), { action: { label: t("today.undo"), onPress: () => act.mutate({ id: item.id, action: "unarchive" }) } });
-                  router.back();
-                }}
-              />
+            item ? (
+              <View style={styles.headerActions}>
+                {hasAssist ? <IconButton icon={Bot} label={t("inbox.assist")} circle size={20} tone={assistOpen ? "primary" : "default"} onPress={() => setAssistOpen((o) => !o)} /> : null}
+                {canManage ? (
+                  <IconButton
+                    icon={Archive}
+                    label={t("inbox.archive")}
+                    circle
+                    size={20}
+                    onPress={() => {
+                      act.mutate({ id: item.id, action: "archive" });
+                      toast.show(t("inbox.archivedToast"), { action: { label: t("today.undo"), onPress: () => act.mutate({ id: item.id, action: "unarchive" }) } });
+                      router.back();
+                    }}
+                  />
+                ) : null}
+              </View>
             ) : null,
         }}
       />
@@ -168,7 +185,7 @@ export default function Conversation() {
               scroll.current?.scrollToEnd({ animated: rows.length > 0 });
             }}
           >
-            <ContactHeader name={name} email={item?.contact_email ?? null} phone={item?.contact_phone ?? null} subject={item?.channel === "email" && !conv.data?.messages.some((m) => m.subject && m.body_text) ? item.subject : null} onDetails={item?.lead_id ? peek : undefined} />
+            <ContactHeader name={name} email={item?.contact_email ?? null} phone={item?.contact_phone ?? null} leadId={item?.lead_id ?? null} subject={item?.channel === "email" && !conv.data?.messages.some((m) => m.subject && m.body_text) ? item.subject : null} onDetails={item?.lead_id ? peek : undefined} />
             {rows.map((r) =>
               r.type === "day" ? (
                 <DayDivider key={r.key} date={r.date} locale={locale} />
@@ -205,8 +222,18 @@ export default function Conversation() {
               onRewrite={baseId ? rewrite : undefined}
               disabled={!item || windowClosed}
               onHeight={setComposerHeight}
+              draft={draft}
               accessory={
                 <>
+                  {assistOpen && hasAssist ? (
+                    <AssistPanel
+                      copilot={copilot}
+                      onTakeover={canTakeover ? (paused) => takeover.mutate(paused) : undefined}
+                      takeoverBusy={takeover.isPending}
+                      onUseReply={(text) => setDraft({ text, key: Date.now() })}
+                      onClose={() => setAssistOpen(false)}
+                    />
+                  ) : null}
                   {windowClosed && item ? <TemplatePicker itemId={item.id} onSent={() => setWindowClosed(false)} /> : null}
                   {waOptions.length > 1 ? (
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.numbers}>
@@ -232,7 +259,9 @@ export default function Conversation() {
  * Who this is, in one compact card at the top of the thread: the name is already in the header, so this shows
  * the avatar, how to reach them and one-tap call / email / details — the messages get the screen.
  */
-function ContactHeader({ name, email, phone, subject, onDetails }: { name: string; email: string | null; phone: string | null; subject: string | null; onDetails?: () => void }) {
+function ContactHeader({ name, email, phone, leadId, subject, onDetails }: { name: string; email: string | null; phone: string | null; leadId: number | null; subject: string | null; onDetails?: () => void }) {
+  // A known contact's call asks how it went afterwards, like every other Call button.
+  const call = (p: string) => (leadId ? dial(p, leadId, name) : void Linking.openURL(`tel:${p}`));
   const { colors } = useTheme();
   return (
     <View style={styles.contactWrap}>
@@ -248,7 +277,7 @@ function ContactHeader({ name, email, phone, subject, onDetails }: { name: strin
             </Text>
           ) : null}
         </View>
-        {phone ? <IconButton icon={Phone} label={t("inbox.call")} onPress={() => void Linking.openURL(`tel:${phone.replace(/[^\d+]/g, "")}`)} /> : null}
+        {phone ? <IconButton icon={Phone} label={t("inbox.call")} onPress={() => call(phone.replace(/[^\d+]/g, ""))} /> : null}
         {email ? <IconButton icon={Mail} label={t("inbox.email")} onPress={() => void Linking.openURL(`mailto:${email}`)} /> : null}
         {onDetails ? <IconButton icon={UserRound} label={t("peek.details")} onPress={onDetails} /> : null}
       </View>
@@ -336,6 +365,7 @@ const styles = StyleSheet.create({
   thread: { paddingHorizontal: gutter, paddingTop: space.lg },
   headerTitle: { alignItems: "center", maxWidth: 240 },
   headerSub: { flexDirection: "row", alignItems: "center", gap: 4 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: space.xs },
   sticky: { position: "absolute", left: 0, right: 0, bottom: 0 },
   // Edge to edge and up to the bar (out of the thread's padding), so the inbox wash runs on from the top bar.
   contactWrap: { gap: space.sm, paddingBottom: space.sm, marginHorizontal: -gutter, paddingHorizontal: gutter, marginTop: -space.lg, paddingTop: space.lg },

@@ -32,6 +32,19 @@ export function dialable(phone: string | null | undefined): string | null {
   return cleaned.replace(/\D/g, "").length >= 6 ? cleaned : null;
 }
 
+/**
+ * Pure: whether a typed phone number can be saved. Empty is fine (phone is optional). Otherwise digits with an
+ * optional leading "+", and spaces, dashes, dots or brackets between them; 7 to 15 digits (15 is the most any
+ * number has, with its country code). Catches letters and half-typed numbers before they reach the CRM.
+ */
+export function looksLikePhone(phone: string): boolean {
+  const v = phone.trim();
+  if (!v) return true;
+  if (!/^\+?[\d\s\-().]+$/.test(v)) return false;
+  const digits = v.replace(/\D/g, "").length;
+  return digits >= 7 && digits <= 15;
+}
+
 /** Pure: a wa.me link (no "+", digits only). */
 export function whatsappLink(phone: string | null | undefined): string | null {
   const d = dialable(phone);
@@ -65,4 +78,14 @@ export function withLetters<T extends { id: number }>(contacts: T[], nameOf: (c:
     rows.push({ type: "contact", key: String(c.id), contact: c });
   }
   return { rows, headings };
+}
+
+/**
+ * Pure: everyone who owns a contact once `ownerId` becomes its main owner — the new main owner first, then the
+ * others already on it (the old main owner steps down). None (null) clears them all, as the web does.
+ */
+export function ownerIdsAfter(prev: Pick<Contact, "owner_id" | "owner_ids">, ownerId: number | null): number[] {
+  if (!ownerId) return [];
+  const others = (prev.owner_ids ?? []).filter((id) => id !== prev.owner_id && id !== ownerId);
+  return [ownerId, ...new Set(others)];
 }

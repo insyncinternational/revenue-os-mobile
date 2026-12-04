@@ -47,3 +47,17 @@ export type MeetingsSummary = {
 export type OutcomeInput =
   | { outcome: "attended"; notes?: string; next_step?: string; next_step_due?: string }
   | { outcome: "no_show"; follow_up: boolean; notes?: string };
+
+/** An event on the owner's connected Google or Outlook calendar (read-only here; GET /integrations/calendar/events). */
+export type CalendarEvent = {
+  id: string;
+  provider: "google" | "outlook";
+  title: string;
+  start: string;
+  end?: string | null;
+  allDay?: boolean;
+  calendar?: string | null;
+  joinUrl?: string | null;
+  location?: string | null;
+  color?: string | null;
+};

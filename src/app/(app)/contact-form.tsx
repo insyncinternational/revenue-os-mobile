@@ -3,6 +3,7 @@ import { useFocusAfterOpen } from "@/ui/useFocusAfterOpen";
 import { StyleSheet, View, type TextInputInstance } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { ApiError, userMessage } from "@/api/errors";
+import { looksLikePhone } from "@/features/contacts/contact";
 import { useContact, useSaveContact } from "@/features/contacts/useContacts";
 import { t } from "@/i18n";
 import { openContact } from "@/lib/navigate";
@@ -51,10 +52,22 @@ export default function ContactForm() {
     if (errors[k]) setErrors((e) => ({ ...e, [k]: undefined }));
   };
 
+  // Checked when the person leaves the field, and again on Save.
+  const emailError = (v: string) => (v.trim() && !looksLikeEmail(v) ? t("auth.invalidEmail") : undefined);
+  // On edit, a number saved earlier (an import, the web) is left alone until it's changed here.
+  const phoneError = (v: string) => (looksLikePhone(v) || (id != null && v.trim() === (existing?.phone ?? "").trim()) ? undefined : t("contacts.phoneInvalid"));
+  const check = (k: "email" | "phone") => () => {
+    const message = k === "email" ? emailError(form.email) : phoneError(form.phone);
+    if (message) setErrors((e) => ({ ...e, [k]: message }));
+  };
+
   const submit = () => {
     const next: typeof errors = {};
     if (![form.first_name, form.last_name, form.email, form.phone].some((v) => v.trim())) next.first_name = t("contacts.nameRequired");
-    if (form.email.trim() && !looksLikeEmail(form.email)) next.email = t("auth.invalidEmail");
+    const badEmail = emailError(form.email);
+    if (badEmail) next.email = badEmail;
+    const badPhone = phoneError(form.phone);
+    if (badPhone) next.phone = badPhone;
     setErrors(next);
     if (Object.keys(next).length || save.isPending) return;
     save.mutate(form, {
@@ -109,8 +122,8 @@ export default function ContactForm() {
           </View>
         </FormSection>
         <FormSection title={t("contacts.sectionReach")} icon={Mail}>
-          <Input ref={emailRef} label={t("contacts.email")} icon={Mail} value={form.email} onChangeText={set("email")} error={errors.email} placeholder="name@company.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} textContentType="emailAddress" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => phoneRef.current?.focus()} />
-          <Input ref={phoneRef} label={t("contacts.phone")} icon={Phone} value={form.phone} onChangeText={set("phone")} error={errors.phone} placeholder="+971 50 123 4567" keyboardType="phone-pad" textContentType="telephoneNumber" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => companyRef.current?.focus()} />
+          <Input ref={emailRef} label={t("contacts.email")} icon={Mail} value={form.email} onChangeText={set("email")} error={errors.email} onBlur={check("email")} placeholder="name@company.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} textContentType="emailAddress" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => phoneRef.current?.focus()} />
+          <Input ref={phoneRef} label={t("contacts.phone")} icon={Phone} value={form.phone} onChangeText={set("phone")} error={errors.phone} onBlur={check("phone")} placeholder="+971 50 123 4567" keyboardType="phone-pad" textContentType="telephoneNumber" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => companyRef.current?.focus()} />
         </FormSection>
         <FormSection title={t("contacts.sectionWork")} icon={Building}>
           <Input ref={companyRef} label={t("contacts.company")} icon={Building} value={form.company} onChangeText={set("company")} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => roleRef.current?.focus()} />

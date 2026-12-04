@@ -43,11 +43,14 @@ export function HeroTopBar({ hideProfile }: { hideProfile?: boolean } = {}) {
   );
 }
 
-/** The workspace name with a small chevron: opens the workspace switcher. */
+/**
+ * The open workspace's name with a small chevron: opens the workspace switcher. The workspace, not the client: a
+ * client with several workspaces saw the client's name over an empty one and couldn't tell which was open.
+ */
 export function WorkspaceButton() {
   const { colors } = useTheme();
   const access = useWorkspaceAccess().data;
-  const workspace = access?.client?.name ?? access?.workspace.name ?? "…";
+  const workspace = access?.workspace.name ?? access?.client?.name ?? "…";
   return (
     <Pressable
       onPress={() => router.push("/switcher")}

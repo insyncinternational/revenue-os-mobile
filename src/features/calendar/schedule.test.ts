@@ -1,5 +1,5 @@
-import type { Meeting } from "@/types/calendar";
-import { agenda, canJoin, countByDay, hoursUntil, meetingPhase, meetingWith, withNowLine, type AgendaItem } from "./schedule";
+import type { CalendarEvent, Meeting } from "@/types/calendar";
+import { agenda, canJoin, countByDay, eventsOn, eventStart, eventsUntil, hoursUntil, meetingPhase, meetingWith, withNowLine, type AgendaItem } from "./schedule";
 
 const NOW = new Date(2026, 10, 3, 14, 0);
 const now = NOW.getTime();
@@ -75,5 +75,27 @@ describe("withNowLine", () => {
   it("adds nothing when nothing is ahead", () => {
     expect(keys(withNowLine([head("today"), row(1, "2026-11-03T10:00:00Z")], now))).toEqual(["h-today", "m-1"]);
     expect(withNowLine([], now)).toEqual([]);
+  });
+});
+
+describe("calendar events", () => {
+  const ev = (id: string, start: string, extra: Partial<CalendarEvent> = {}): CalendarEvent => ({ id, provider: "google", title: id, start, ...extra });
+  it("reads an all-day date as local midnight", () => {
+    const d = eventStart(ev("a", "2026-11-05", { allDay: true }));
+    expect([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()]).toEqual([2026, 10, 5, 0]);
+  });
+  it("puts events among meetings by start time", () => {
+    const items = agenda([meeting(1, new Date(2026, 10, 3, 16)), meeting(2, new Date(2026, 10, 4, 9))], NOW, [ev("x", new Date(2026, 10, 3, 15).toISOString()), ev("y", new Date(2026, 10, 4, 10).toISOString())]);
+    expect(items.map((i) => (i.type === "header" ? i.day : i.key))).toEqual(["today", "e-google-x", "m-1", "tomorrow", "m-2", "e-google-y"]);
+  });
+  it("picks a day's events and stops at the last loaded meeting", () => {
+    const list = [ev("x", new Date(2026, 10, 3, 15).toISOString()), ev("y", new Date(2026, 10, 6, 10).toISOString())];
+    expect(eventsOn(list, "2026-11-06").map((e) => e.id)).toEqual(["y"]);
+    expect(eventsUntil(list, new Date(2026, 10, 4).toISOString()).map((e) => e.id)).toEqual(["x"]);
+    expect(eventsUntil(list, null)).toHaveLength(2);
+  });
+  it("puts the now line before the next timed event too", () => {
+    const items = agenda([], NOW, [ev("x", new Date(2026, 10, 3, 15).toISOString())]);
+    expect(withNowLine(items, now).map((i) => i.key)).toEqual(["h-2026-11-03", "now", "e-google-x"]);
   });
 });

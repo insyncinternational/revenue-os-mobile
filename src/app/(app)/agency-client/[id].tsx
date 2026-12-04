@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Linking, StyleSheet, TextInput, View } from "react-native";
+import { Linking, Share, StyleSheet, TextInput, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { agencyApi } from "@/api/agency";
 import { userMessage } from "@/api/errors";
 import { AGENCY_CURRENCY, clientName, clientState } from "@/features/agency/agency";
-import { openClientEdit, openClientPeople, openMoveCredits } from "@/features/agency/navigate";
+import { openAgencyAssign, openClientEdit, openClientPeople, openMoveCredits } from "@/features/agency/navigate";
 import { openClientWorkspace } from "@/features/agency/openClient";
 import { useAgencyAction, useAgencyCan, useAgencyClient, useIsAgencyAdmin } from "@/features/agency/useAgency";
 import { getIntlLocale, t } from "@/i18n";
@@ -37,6 +37,12 @@ import { Divider, SectionHeader } from "@/ui/Section";
 import { DelayedFallback, SkeletonDetail } from "@/ui/Skeleton";
 import { ErrorState, OfflineBanner } from "@/ui/States";
 import { Text } from "@/ui/Text";
+
+/** The invite link when a resent invite was NOT emailed (POST /invite-link says invite_sent: false); else null. */
+function inviteNotEmailed(r: unknown): string | null {
+  const x = r as { invite_sent?: boolean; invite_link?: string } | null;
+  return x?.invite_sent === false && x.invite_link ? x.invite_link : null;
+}
 
 /** One client: how it's doing, Open client, credits, its people, notes, and the everyday account actions. */
 export default function AgencyClientScreen() {
@@ -71,16 +77,22 @@ export default function AgencyClientScreen() {
         return agencyApi.signOutEverywhere(agencyId, id);
     }
   }, {
-    success: (_r, action) =>
+    success: (r, action) =>
       ({
         suspend: t("agency.done.suspended", { name }),
         unsuspend: t("agency.done.unsuspended", { name }),
         restore: t("agency.done.restored", { name }),
-        invite: t("agency.done.inviteSent"),
+        // The email can fail (the server then says invite_sent: false and returns the link instead).
+        invite: inviteNotEmailed(r) ? t("agency.done.linkReady") : t("agency.done.inviteSent"),
         verify: t("agency.done.verifySent"),
         reset: t("agency.done.resetSent"),
         signout: t("agency.done.signedOut"),
       })[action],
+    onDone: (r, action) => {
+      // Not emailed: offer the link to send another way, as Add client does.
+      const link = action === "invite" ? inviteNotEmailed(r) : null;
+      if (link) void Share.share({ message: link });
+    },
   });
 
   const ask = async (action: Parameters<typeof run.mutate>[0], message: string, label: string, destructive = false) => {
@@ -219,6 +231,15 @@ export default function AgencyClientScreen() {
               <ListRow title={t("agency.people.team")} subtitle={t("agency.people.teamHint")} subtitleLines={2} leading={<RowIcon icon={Users} />} chevron onPress={() => openClientPeople(id, "team")} />
               <Divider inset={gutter + 36 + space.md} />
               <ListRow title={t("agency.people.customers")} subtitle={t("agency.people.customersHint")} subtitleLines={2} leading={<RowIcon icon={Users} />} chevron onPress={() => openClientPeople(id, "customers")} />
+              <Divider inset={gutter + 36 + space.md} />
+              <ListRow
+                title={t("agency.people.staff")}
+                subtitle={d.staff.length ? d.staff.map((s) => s.name || s.email).join(", ") : t("agency.people.staffNone")}
+                subtitleLines={2}
+                leading={<RowIcon icon={Users} />}
+                chevron
+                onPress={() => openAgencyAssign("client", id, d.client.business_name || d.client.name)}
+              />
             </Card>
           </>
         ) : null}
