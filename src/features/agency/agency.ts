@@ -1,7 +1,19 @@
 /** Pure agency logic (unit tested): client names and states, client health, and the results numbers. */
+import type { Href } from "expo-router";
 import type { AgencyReport, ClientRow, ReportRated } from "@/types/agency";
 import type { KpiMetric } from "@/types/home";
 import type { NotificationRow } from "@/types/notifications";
+
+/** Where an agency page Lea mentions opens in the app; the rest (sign-up page, snapshots, branding) stay on the web. */
+export const AGENCY_LEA_PATHS: Partial<Record<string, Href>> = {
+  dashboard: "/agency" as Href,
+  clients: "/agency/clients" as Href,
+  credits: "/agency/credits" as Href,
+  reports: "/agency-reports" as Href,
+  usage: "/agency-reports?tab=usage" as Href,
+  team: "/agency-team" as Href,
+  billing: "/agency-billing" as Href,
+};
 
 /** Agency money (won value) is in AED, as on the web's agency area. */
 export const AGENCY_CURRENCY = "AED";

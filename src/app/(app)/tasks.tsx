@@ -9,7 +9,7 @@ import { TaskRow } from "@/features/tasks/TaskRow";
 import { groupDone, groupTasks, todayProgress, type TaskItem } from "@/features/tasks/tasks";
 import { useTaskList, useToggleTask, type TaskFilter } from "@/features/tasks/useTasks";
 import { getIntlLocale, t, type TranslationKey } from "@/i18n";
-import { openTaskForm } from "@/lib/navigate";
+import { openMeeting, openTaskForm } from "@/lib/navigate";
 import { useOnline } from "@/query/useOnline";
 import { useCan } from "@/session/workspace";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -138,7 +138,7 @@ export default function TasksScreen() {
                 </Text>
               </View>
             ) : (
-              <TaskRow task={item.task} now={now} locale={locale} canEdit={canEdit} onToggle={onToggle} onOpen={(task) => openTaskForm({ id: task.id })} />
+              <TaskRow task={item.task} now={now} locale={locale} canEdit={canEdit} onToggle={onToggle} onOpen={(task) => (task.task_type === "meeting" ? openMeeting(task.id) : openTaskForm({ id: task.id }))} />
             )
           }
         />

@@ -56,6 +56,10 @@ export type AiAgentAction = {
   title: string;
   error: string | null;
   lead_id: number | null;
+  /** Who it's for: the lead's email, else their company (null when it isn't about one lead). */
+  lead_hint?: string | null;
   campaign_id: number | null;
   createdAt: string;
+  /** May this person approve or reject it (the permission depends on the action type). Missing on older servers. */
+  can_decide?: boolean;
 };

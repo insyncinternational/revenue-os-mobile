@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSpring, withTiming } from "react-native-reanimated";
+import { dial } from "@/features/contacts/callFollowUp";
 import { t } from "@/i18n";
 import { openApprovals, openWebHref } from "@/lib/navigate";
 import { appLinkFor } from "@/lib/links";
@@ -77,7 +78,7 @@ export function UpNext({ items, onComplete, max = 5 }: Props) {
                 </View>
               </PressableScale>
               {action ? (
-                <ActionButton action={action} itemId={item.id} onComplete={onComplete} isReply={item.kind === "reply"} />
+                <ActionButton action={action} itemId={item.id} onComplete={onComplete} isReply={item.kind === "reply"} leadId={item.lead_id} />
               ) : target ? (
                 <ChevronRight size={18} color={colors.textSubtle} strokeWidth={ICON_STROKE} />
               ) : null}
@@ -134,14 +135,25 @@ function CaughtUp() {
   );
 }
 
-/** What an item's main action is called, its icon, and what it does — shared by the rows and the Next up card. */
-export function actionFor(action: PlanAction, itemId: string, onComplete: Props["onComplete"], isReply?: boolean): { label: string; icon?: IconComponent; ghost?: boolean; run: () => void } | null {
+/**
+ * What an item's main action is called, its icon, and what it does — shared by the rows and the Next up card.
+ * `leadId`: the plan item's contact, so a call asks how it went afterwards (as every other Call button does).
+ */
+export function actionFor(
+  action: PlanAction,
+  itemId: string,
+  onComplete: Props["onComplete"],
+  isReply?: boolean,
+  leadId?: number | null
+): { label: string; icon?: IconComponent; ghost?: boolean; run: () => void } | null {
   switch (action.kind) {
     // Read what the AI wants to do before saying yes — never approved blind from a list.
     case "approve":
       return { label: t("approvals.review"), icon: Sparkles, run: openApprovals };
-    case "call":
-      return { label: t("today.call"), icon: Phone, run: () => void Linking.openURL(`tel:${action.phone.replace(/[^\d+]/g, "")}`) };
+    case "call": {
+      const phone = action.phone.replace(/[^\d+]/g, "");
+      return { label: t("today.call"), icon: Phone, run: () => (leadId ? dial(phone, leadId, "") : void Linking.openURL(`tel:${phone}`)) };
+    }
     case "complete_task":
       return { label: t("today.done"), icon: CheckCircle2, run: () => onComplete(action.task_id, itemId) };
     case "open": {
@@ -156,8 +168,8 @@ export function actionFor(action: PlanAction, itemId: string, onComplete: Props[
   }
 }
 
-function ActionButton({ action, itemId, onComplete, isReply }: { action: PlanAction; itemId: string; onComplete: Props["onComplete"]; isReply?: boolean }) {
-  const a = actionFor(action, itemId, onComplete, isReply);
+function ActionButton({ action, itemId, onComplete, isReply, leadId }: { action: PlanAction; itemId: string; onComplete: Props["onComplete"]; isReply?: boolean; leadId: number | null }) {
+  const a = actionFor(action, itemId, onComplete, isReply, leadId);
   if (!a) return null;
   return <Button label={a.label} size="sm" variant={a.ghost ? "ghost" : "primary"} style={styles.pill} onPress={a.run} />;
 }

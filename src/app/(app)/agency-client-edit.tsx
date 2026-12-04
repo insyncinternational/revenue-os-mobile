@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Share } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { agencyApi } from "@/api/agency";
 import { userMessage } from "@/api/errors";
@@ -12,6 +13,7 @@ import { FormSection } from "@/ui/FormSection";
 import { Briefcase, UserRound } from "@/ui/icons";
 import { Input } from "@/ui/Input";
 import { SkeletonList } from "@/ui/Skeleton";
+import { ErrorState } from "@/ui/States";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -21,11 +23,12 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  */
 export default function EditClientSheet() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
-  const detail = useAgencyClient(id).data;
+  const query = useAgencyClient(id);
+  const detail = query.data;
   if (!detail) {
     return (
       <FormScreen topInset={false} sheetTitle={t("agency.action.edit")}>
-        <SkeletonList rows={5} />
+        {query.isError ? <ErrorState message={userMessage(query.error)} onRetry={() => void query.refetch()} /> : <SkeletonList rows={5} />}
       </FormScreen>
     );
   }
@@ -42,8 +45,12 @@ function EditForm({ id, detail }: { id: number; detail: ClientDetail }) {
   const [tried, setTried] = useState(false);
 
   const save = useAgencyAction((agencyId, body: ClientProfilePatch) => agencyApi.updateClient(agencyId, id, body), {
-    success: (r) => (r.invite?.invite_sent ? t("agency.done.savedInvite") : t("agency.done.saved")),
-    onDone: () => router.back(),
+    success: (r) => (r.invite?.invite_sent ? t("agency.done.savedInvite") : r.invite?.invite_link ? t("agency.done.linkReady") : t("agency.done.saved")),
+    onDone: (r) => {
+      router.back();
+      // The new email's invite didn't go out: offer the link to send another way, as Add client does.
+      if (r.invite && !r.invite.invite_sent && r.invite.invite_link) void Share.share({ message: r.invite.invite_link });
+    },
   });
 
   const emailBad = detail.owner.email_editable && !EMAIL.test(email.trim());

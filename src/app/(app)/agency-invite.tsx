@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Share, StyleSheet, View } from "react-native";
 import { Stack } from "expo-router";
+import { showDialog } from "@/ui/Dialog";
 import { agencyApi } from "@/api/agency";
 import { userMessage } from "@/api/errors";
 import { useAgencyAction, useAgencyId, useClientInvites } from "@/features/agency/useAgency";
@@ -61,6 +62,23 @@ export default function InviteClientSheet() {
     }
   };
 
+  const send = useAgencyAction((id, i: ClientInvite) => agencyApi.sendClientInvite(id, i.id), {
+    success: (r, i) => (r.email_sent ? t("agency.done.inviteEmailed", { email: i.email ?? "" }) : t("agency.invite.notEmailed")),
+  });
+  const remove = useAgencyAction((id, i: ClientInvite) => agencyApi.deleteClientInvite(id, i.id), { success: () => t("agency.invite.deleted") });
+
+  /** An invite's choices: share its link, email it again (one person's), or delete it so the link stops working. */
+  const manage = (i: ClientInvite) =>
+    showDialog({
+      title: i.email || i.label || t("agency.invite.anyone"),
+      actions: [
+        { label: t("agency.invite.share"), onPress: () => void reshare(i) },
+        ...(i.kind === "personal" && i.email ? [{ label: t("agency.invite.sendAgain"), onPress: () => send.mutate(i) }] : []),
+        { label: t("agency.invite.delete"), style: "destructive" as const, onPress: () => remove.mutate(i) },
+        { label: t("common.cancel"), style: "cancel" as const },
+      ],
+    });
+
   const personal = () => {
     setTried(true);
     if (!EMAIL.test(email.trim())) return;
@@ -100,8 +118,8 @@ export default function InviteClientSheet() {
                   <ListRow
                     title={i.email || i.label || t("agency.invite.anyone")}
                     subtitle={[i.kind === "personal" ? t("agency.invite.forOne") : t("agency.invite.usedTimes", { count: i.uses }), i.created_at ? relativeTime(i.created_at, locale) : null].filter(Boolean).join(" · ")}
-                    trailing={<Badge label={t("agency.invite.share")} tone="brand" />}
-                    onPress={() => void reshare(i)}
+                    trailing={<Badge label={t("agency.invite.manage")} tone="brand" />}
+                    onPress={() => manage(i)}
                   />
                 </View>
               ))}

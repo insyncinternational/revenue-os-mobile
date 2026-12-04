@@ -17,8 +17,10 @@ import { useCan, useWorkspaceAccess } from "@/session/workspace";
 import { useTheme } from "@/theme/ThemeProvider";
 import { gutter, space } from "@/theme/tokens";
 import type { Contact } from "@/types/contact";
-import { FilterChips } from "@/ui/Chip";
-import { Lock, Users } from "@/ui/icons";
+import { Chip, FilterChips } from "@/ui/Chip";
+import { showDialog } from "@/ui/Dialog";
+import { LEAD_SOURCES, leadSourceLabel } from "@/features/contacts/enquiry";
+import { ListFilter, Lock, Users } from "@/ui/icons";
 import { SearchBar } from "@/ui/SearchBar";
 import { Divider } from "@/ui/Section";
 import { PullRefresh } from "@/ui/PullRefresh";
@@ -58,18 +60,28 @@ function ContactList({ canCreate, hidden }: { canCreate: boolean; hidden: boolea
   }
   const [search, setSearch] = useState("");
   const debounced = useDebounced(search, 300);
-  const filter = useMemo<ContactFilter>(() => ({ view, search: debounced }), [view, debounced]);
+  const [source, setSource] = useState<LeadSource | null>(null);
+  const filter = useMemo<ContactFilter>(() => ({ view, search: debounced, source }), [view, debounced, source]);
   const list = useContactList(filter);
   const open = useCallback((c: Contact) => openContact(c.id), []);
   // A–Z with a letter heading per run; the recently active get a row up top. (Not sticky: FlashList's sticky
   // offset, needed to keep a heading clear of the status bar, pushes the whole list down by that much.)
   const { rows } = useMemo(() => withLetters(list.items, fullName), [list.items]);
-  const showRecent = view === "all" && !debounced;
+  const showRecent = view === "all" && !debounced && !source;
   const recent = useRecentContacts(!hidden);
 
   if (hidden) return <EmptyState area="contacts" icon={Lock} title={t("state.notAllowedTitle")} message={t("state.notAllowedMessage")} />;
 
-  const filtered = debounced || view !== "all";
+  const filtered = debounced || view !== "all" || source;
+  const pickSource = () =>
+    showDialog({
+      title: t("contacts.cameInThrough"),
+      actions: [
+        ...SOURCE_CHOICES.map((s) => ({ label: leadSourceLabel(s)!, onPress: () => setSource(s) })),
+        ...(source ? [{ label: t("contacts.anySource"), onPress: () => setSource(null) }] : []),
+        { label: t("common.cancel"), style: "cancel" as const },
+      ],
+    });
   const empty = list.isPending ? (
     <DelayedFallback>
       <SkeletonList rows={9} bare />
@@ -119,6 +131,7 @@ function ContactList({ canCreate, hidden }: { canCreate: boolean; hidden: boolea
                 { key: "mine", label: t("contacts.mine") },
                 { key: "phone", label: t("contacts.withPhone") },
               ]}
+              extra={<Chip label={source ? leadSourceLabel(source)! : t("contacts.source")} icon={ListFilter} selected={source != null} onPress={pickSource} />}
             />
             {showRecent ? <RecentContacts contacts={recent.data ?? []} locale={locale} onOpen={open} /> : null}
           </View>
@@ -139,6 +152,10 @@ function ContactList({ canCreate, hidden }: { canCreate: boolean; hidden: boolea
     </View>
   );
 }
+
+type LeadSource = (typeof LEAD_SOURCES)[number];
+/** The ways in people filter by (the rest are rare: API, Google Sheet, prospecting). */
+const SOURCE_CHOICES: LeadSource[] = ["website_form", "website_chat", "whatsapp", "social_dm", "meta_lead_ad", "phone_call", "manual", "import", "other"];
 
 /** Stable separator (an inline one remounted every divider on each render); only between two contacts. */
 function RowDivider({ leadingItem, trailingItem }: { leadingItem?: LetterRow<Contact>; trailingItem?: LetterRow<Contact> }) {

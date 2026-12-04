@@ -11,6 +11,8 @@ export const draftsApi = {
   /** Edited text only when it differs from the draft (the server then records "edited and approved"). */
   approve: (baseId: number, id: number, edited: { body?: string; subject?: string } = {}) =>
     api.post<{ pending_action: AiDraft }>(`/ai-sdr/pending-actions/${id}/approve`, { base_id: baseId, edited_body: edited.body, edited_subject: edited.subject }),
+  /** Sends a failed reply again (as it is). Only a failed draft; anything else answers 409. */
+  retry: (baseId: number, id: number) => api.post<{ pending_action: AiDraft }>(`/ai-sdr/pending-actions/${id}/retry`, { base_id: baseId }),
   reject: (baseId: number, id: number, reason?: string) => api.post<{ pending_action: AiDraft }>(`/ai-sdr/pending-actions/${id}/reject`, { base_id: baseId, reason: reason || undefined }),
 };
 

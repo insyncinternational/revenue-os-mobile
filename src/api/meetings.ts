@@ -1,4 +1,4 @@
-import type { Meeting, MeetingPage, MeetingsSummary, MeetingView, OutcomeInput } from "@/types/calendar";
+import type { CalendarEvent, Meeting, MeetingPage, MeetingsSummary, MeetingView, OutcomeInput } from "@/types/calendar";
 import { api } from "./client";
 
 export const MEETINGS_PAGE = 30;
@@ -13,6 +13,9 @@ export const meetingsApi = {
   /** Meetings starting in [from, to) — for the day strip (backend caps the window at 92 days). */
   range: (baseId: number, from: string, to: string, signal?: AbortSignal) =>
     api.get<{ meetings: Meeting[]; truncated: boolean }>("/meetings/calendar", { base_id: baseId, from, to }, signal),
+  /** The owner's Google / Outlook events in [from, to) (at most 62 days). Others get `restricted` and no events. */
+  external: (baseId: number, from: string, to: string, signal?: AbortSignal) =>
+    api.get<{ events: CalendarEvent[]; restricted?: boolean }>("/integrations/calendar/events", { base_id: baseId, from, to }, signal),
   /** `dayEnd` = the end of the user's local day, so "today" matches what they see. */
   summary: (baseId: number, dayEnd: string, signal?: AbortSignal) => api.get<MeetingsSummary>("/meetings/summary", { base_id: baseId, day_end: dayEnd }, signal),
   get: (baseId: number, id: number, signal?: AbortSignal) => api.get<{ meeting: Meeting }>(`/meetings/${id}/detail`, { base_id: baseId }, signal),

@@ -17,7 +17,13 @@ import { useFocusAfterOpen } from "@/ui/useFocusAfterOpen";
 import { addWithinLimits, canPickFiles, formatBytes, MAX_ATTACHMENTS, pickFile, pickPhotos, takePhoto, type ReplyAttachment } from "./attachments";
 
 type Props = {
-  onSend: (text: string, attachments: ReplyAttachment[]) => void;
+  /**
+   * Sends. A screen with its own "failed, tap to retry" bubble returns nothing; one without it returns the send,
+   * and if that fails the text and files come back into the box instead of being lost.
+   */
+  onSend: (text: string, attachments: ReplyAttachment[]) => void | Promise<unknown>;
+  /** The longest message the server takes; the box stops there instead of the text being cut when sent. */
+  maxLength?: number;
   /** Show the paperclip (email conversations: the only channel the reply API sends files on). */
   canAttach?: boolean;
   disabled?: boolean;
@@ -28,6 +34,8 @@ type Props = {
   onRewrite?: (text: string, mode: RewriteMode) => Promise<string>;
   /** Focus the box once the screen has opened (came from a Reply button). */
   focusOnOpen?: boolean;
+  /** Text to put in the box (e.g. the AI's suggested reply); a new `key` replaces the draft again. */
+  draft?: { text: string; key: number } | null;
 };
 
 const MIN = 40;
@@ -41,7 +49,7 @@ const modeKey = (m: RewriteMode) => `inbox.rewrite_${m.replace("tone:", "")}` as
  * draft and can be undone. 📎 (email only) adds photos, a camera shot or a file, shown as removable chips.
  * Sits on the keyboard (KeyboardStickyView in the screen) and above the home indicator.
  */
-export function Composer({ onSend, disabled, placeholder, onHeight, accessory, onRewrite, canAttach, focusOnOpen }: Props) {
+export function Composer({ onSend, maxLength, disabled, placeholder, onHeight, accessory, onRewrite, canAttach, focusOnOpen, draft }: Props) {
   const { colors } = useTheme();
   const toast = useToast();
   const locale = getIntlLocale();
@@ -54,6 +62,13 @@ export function Composer({ onSend, disabled, placeholder, onHeight, accessory, o
   const [aiOpen, setAiOpen] = useState(false);
   const [busy, setBusy] = useState<RewriteMode | null>(null);
   const [before, setBefore] = useState<string | null>(null);
+  // A new draft from outside replaces the text (undo brings the old text back), once per draft.
+  const [draftKey, setDraftKey] = useState(draft?.key ?? null);
+  if (draft && draft.key !== draftKey) {
+    setDraftKey(draft.key);
+    if (text.trim() && text !== draft.text) setBefore(text);
+    setText(draft.text);
+  }
   const ready = !disabled && text.trim().length > 0;
   const input = useRef<TextInputInstance>(null);
   useFocusAfterOpen(input, Boolean(focusOnOpen) && !disabled);
@@ -65,7 +80,15 @@ export function Composer({ onSend, disabled, placeholder, onHeight, accessory, o
   const send = () => {
     const value = text.trim();
     if (!value || disabled) return;
-    onSend(value, files);
+    const sentFiles = files;
+    const sending = onSend(value, sentFiles);
+    if (sending instanceof Promise) {
+      // Failed: put it back (unless something new was typed meanwhile).
+      sending.catch(() => {
+        setText((now) => now || value);
+        setFiles((now) => (now.length ? now : sentFiles));
+      });
+    }
     setText("");
     setFiles([]);
     setAttachOpen(false);
@@ -201,6 +224,7 @@ export function Composer({ onSend, disabled, placeholder, onHeight, accessory, o
             cursorColor={colors.primary}
             editable={!disabled && !busy}
             multiline
+            maxLength={maxLength}
             maxFontSizeMultiplier={maxFontScale.dense}
             onContentSizeChange={(e) => setHeight(Math.min(MAX, Math.max(MIN, e.nativeEvent.contentSize.height + 4)))}
             accessibilityLabel={t("inbox.messagePlaceholder")}

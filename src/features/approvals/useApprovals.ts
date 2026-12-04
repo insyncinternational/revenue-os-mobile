@@ -119,6 +119,29 @@ export function useDecideDraft() {
   });
 }
 
+/** Sends a failed reply again. The draft screen shows how it went (sent, or failed again with why). */
+export function useRetryDraft() {
+  const baseId = useActiveBaseId() ?? 0;
+  const qc = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (id: number) => draftsApi.retry(baseId, id),
+    onSuccess: (r) => {
+      // Merge: the retry answer can leave out fields the full draft had (the lead, the thread).
+      qc.setQueryData(keys.approvals.draft(baseId, r.pending_action.id), (prev: typeof r.pending_action | undefined) => (prev ? { ...prev, ...r.pending_action } : r.pending_action));
+      const failed = r.pending_action.status === "failed";
+      if (failed) haptics.warning();
+      else haptics.success();
+      toast.show(failed ? (r.pending_action.error_message ? t("approvals.sendFailedReason", { reason: r.pending_action.error_message }) : t("approvals.retryFailed")) : t("approvals.retrySent"), { kind: failed ? "error" : "success" });
+    },
+    onError: (e) => toast.show(userMessage(e), { kind: "error" }),
+    onSettled: (_r, _e, id) => {
+      void qc.invalidateQueries({ queryKey: keys.approvals.draft(baseId, id) });
+      void qc.invalidateQueries({ queryKey: keys.inbox.all(baseId) });
+    },
+  });
+}
+
 /** Approve or reject an agent action, same optimistic behaviour. */
 export function useDecideAction() {
   const baseId = useActiveBaseId() ?? 0;

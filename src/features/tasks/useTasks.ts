@@ -23,6 +23,17 @@ export function useTaskList(filter: TaskFilter, enabled = true) {
   });
 }
 
+/** One task from the server: for a task no loaded list has (opened from a notification). */
+export function useTaskById(id: number, enabled: boolean) {
+  const baseId = useActiveBaseId() ?? 0;
+  return useQuery({
+    queryKey: keys.tasks.one(baseId, id),
+    queryFn: ({ signal }) => tasksApi.get(baseId, id, signal),
+    enabled: enabled && baseId > 0 && id > 0,
+    staleTime: 30_000,
+  });
+}
+
 /** How many open tasks are assigned to me (the More row): a count, not the 200-row list. */
 export function useMyTaskCount(enabled = true): number {
   const baseId = useActiveBaseId() ?? 0;

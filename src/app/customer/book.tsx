@@ -2,11 +2,13 @@ import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { portalApi } from "@/api/portal";
-import { userMessage } from "@/api/errors";
-import { slotsByDay } from "@/portal/portal";
+import { ApiError, userMessage } from "@/api/errors";
+import { slotsByDay, splitMeetings } from "@/portal/portal";
+import { portalToken } from "@/portal/portalSession";
 import { usePortalAction, usePortalSlots } from "@/portal/usePortal";
+import { confirm } from "@/lib/confirm";
 import { getIntlLocale, t } from "@/i18n";
-import { timeOfDay } from "@/lib/format";
+import { dateTime, timeOfDay } from "@/lib/format";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, space } from "@/theme/tokens";
 import { Banner } from "@/ui/Banner";
@@ -33,12 +35,46 @@ export default function BookSheet() {
   const times = days.find((d) => d.day === activeDay)?.slots ?? [];
   const title = reschedule ? t("portal.appt.reschedule") : t("portal.quick.book");
 
+  /** Already booked: offer to move the booking they have to the time they picked. Slot taken: show fresh times. */
+  const onBookError = (e: unknown, startsAt: string): boolean => {
+    const code = e instanceof ApiError ? e.code : null;
+    if (code === "slot_taken") {
+      setSlot(null);
+      void slots.refetch();
+      return false;
+    }
+    if (code !== "already_booked" || reschedule) return false;
+    void portalApi
+      .meetings(portalToken())
+      .then(async ({ meetings }) => {
+        const current = splitMeetings(meetings, Date.now()).upcoming[0];
+        if (!current?.starts_at) return;
+        const yes = await confirm(
+          t("portal.book.alreadyBooked", { when: dateTime(current.starts_at, locale), next: dateTime(startsAt, locale) }),
+          t("portal.book.moveIt"),
+          t("common.cancel"),
+        );
+        if (yes) move.mutate({ id: current.id, startsAt });
+      })
+      .catch(() => undefined);
+    return true;
+  };
+
+  const move = usePortalAction((token, v: { id: number; startsAt: string }) => portalApi.reschedule(token, v.id, v.startsAt), {
+    success: t("portal.book.moved"),
+    onDone: () => {
+      celebrate();
+      router.back();
+    },
+  });
+
   const book = usePortalAction((token, startsAt: string) => (reschedule ? portalApi.reschedule(token, reschedule, startsAt) : portalApi.book(token, startsAt)), {
     success: reschedule ? t("portal.book.moved") : t("portal.book.booked"),
     onDone: () => {
       celebrate();
       router.back();
     },
+    onError: onBookError,
   });
 
   const dayLabel = (key: string) => new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" }).format(new Date(`${key}T12:00:00`));
@@ -56,12 +92,12 @@ export default function BookSheet() {
             size="lg"
             fullWidth
             disabled={!slot}
-            loading={book.isPending}
+            loading={book.isPending || move.isPending}
             onPress={() => slot && book.mutate(slot)}
           />
         }
       >
-        {book.error ? <Banner message={userMessage(book.error)} /> : null}
+        {book.error && !(book.error instanceof ApiError && book.error.code === "already_booked") ? <Banner message={userMessage(book.error)} /> : null}
         {slots.isPending ? (
           <SkeletonList rows={4} />
         ) : slots.isError ? (

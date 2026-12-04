@@ -6,6 +6,7 @@ import { userMessage } from "@/api/errors";
 import { getIntlLocale, t, type TranslationKey } from "@/i18n";
 import { money, relativeTime } from "@/lib/format";
 import { openContact, openDeal } from "@/lib/navigate";
+import { dial } from "@/features/contacts/callFollowUp";
 import { tierTone, tierWord } from "@/features/contacts/tier";
 import { useActiveBaseId, useCan } from "@/session/workspace";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -78,7 +79,7 @@ export default function ContactPeek() {
                 {ctx.data?.owner ? <Badge label={t("peek.owner", { name: ctx.data.owner.name })} tone="neutral" /> : null}
               </View>
               <View style={styles.actions}>
-                {phone ? <Button label={t("contacts.call")} icon={Phone} size="sm" variant="secondary" onPress={() => void Linking.openURL(`tel:${phone}`)} /> : null}
+                {phone ? <Button label={t("contacts.call")} icon={Phone} size="sm" variant="secondary" onPress={() => dial(phone, lead.id, lead.name)} /> : null}
                 {lead.email ? <Button label={t("contacts.email")} icon={Mail} size="sm" variant="secondary" onPress={() => void Linking.openURL(`mailto:${lead.email}`)} /> : null}
                 <Button
                   label={t("peek.openContact")}

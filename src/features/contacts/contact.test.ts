@@ -1,4 +1,4 @@
-import { contactPatch, dialable, fullName, headline, letterOf, whatsappLink, withLetters } from "./contact";
+import { contactPatch, dialable, fullName, headline, letterOf, looksLikePhone, ownerIdsAfter, whatsappLink, withLetters } from "./contact";
 
 describe("contactPatch", () => {
   it("never lets paid actions or unknown fields through", () => {
@@ -28,6 +28,17 @@ describe("names and numbers", () => {
     expect(whatsappLink("+971 50 123 4567")).toBe("https://wa.me/971501234567");
     expect(whatsappLink(null)).toBeNull();
   });
+  it("accepts real phone numbers and rejects letters or half-typed ones", () => {
+    expect(looksLikePhone("")).toBe(true);
+    expect(looksLikePhone("+971 50 123 4567")).toBe(true);
+    expect(looksLikePhone("(050) 123-4567")).toBe(true);
+    expect(looksLikePhone("04.123.4567")).toBe(true);
+    expect(looksLikePhone("abc")).toBe(false);
+    expect(looksLikePhone("050 12x 4567")).toBe(false);
+    expect(looksLikePhone("12345")).toBe(false);
+    expect(looksLikePhone("+1234567890123456")).toBe(false);
+    expect(looksLikePhone("971+501234567")).toBe(false);
+  });
 });
 
 describe("letterOf", () => {
@@ -49,5 +60,17 @@ describe("withLetters", () => {
   });
   it("is empty for no contacts", () => {
     expect(withLetters([], () => "")).toEqual({ rows: [], headings: [] });
+  });
+});
+
+describe("ownerIdsAfter", () => {
+  it("puts the new main owner first and keeps the others", () => {
+    expect(ownerIdsAfter({ owner_id: 1, owner_ids: [1, 2, 3] }, 4)).toEqual([4, 2, 3]);
+    // Someone already on it becomes the main owner without being listed twice.
+    expect(ownerIdsAfter({ owner_id: 1, owner_ids: [1, 2] }, 2)).toEqual([2]);
+    expect(ownerIdsAfter({ owner_id: null, owner_ids: undefined }, 5)).toEqual([5]);
+  });
+  it("clears everyone for no owner", () => {
+    expect(ownerIdsAfter({ owner_id: 1, owner_ids: [1, 2] }, null)).toEqual([]);
   });
 });

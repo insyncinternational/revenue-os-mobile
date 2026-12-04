@@ -6,10 +6,10 @@ import { ApiError, userMessage } from "@/api/errors";
 import { fullName } from "@/features/contacts/contact";
 import { ContactPicker } from "@/features/contacts/ContactPicker";
 import { useContact } from "@/features/contacts/useContacts";
-import { closeDateChoices, dealBody, orderedStages } from "@/features/pipeline/pipeline";
+import { closeDateChoices, dealBody } from "@/features/pipeline/pipeline";
 import { DealPreview } from "@/features/pipeline/DealPreview";
 import { StagePicker } from "@/features/pipeline/StagePicker";
-import { useDeal, usePipelineBoard, useSaveDeal } from "@/features/pipeline/usePipeline";
+import { useDeal, useDealStages, usePipelineBoard, useSaveDeal } from "@/features/pipeline/usePipeline";
 import { t } from "@/i18n";
 import { openDeal } from "@/lib/navigate";
 import { space } from "@/theme/tokens";
@@ -35,10 +35,11 @@ export default function DealForm() {
   const toast = useToast();
   const existing = useDeal(id ?? 0).deal.data?.deal;
   const presetLead = useContact(Number(params.leadId) || 0).contact.data;
-  const { board, bootstrap } = usePipelineBoard();
+  const { bootstrap } = usePipelineBoard();
   const save = useSaveDeal(id);
   const currency = existing?.currency ?? bootstrap.data?.settings.default_currency ?? "USD";
-  const stages = orderedStages(board.data?.stages ?? bootstrap.data?.stages ?? []).filter((s) => !s.is_won && !s.is_lost);
+  // Editing: the deal's own pipeline's stages. New: the pipeline picked on the board.
+  const stages = useDealStages(id ? existing?.pipeline_id : undefined).filter((s) => !s.is_won && !s.is_lost);
 
   const [form, setForm] = useState<DealInput>(() => ({
     name: existing?.name ?? "",

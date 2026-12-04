@@ -84,3 +84,17 @@ export type ConversationContext = {
 
 /** POST /inbox/copilot/rewrite modes; "tone:<x>" picks a tone. */
 export type RewriteMode = "shorter" | "qualification_question" | "tone:friendly" | "tone:formal" | "tone:direct" | "tone:warm";
+
+/** GET …/copilot: what the AI makes of the conversation (fresh model calls each load, on the workspace's key). */
+export type Copilot =
+  | { available: false; reason?: string }
+  | {
+      available: true;
+      intent: string;
+      sentiment: string | null;
+      /** True while a person has taken over: the Reply Agent stays quiet on this contact. */
+      ai_paused: boolean;
+      qualification: { qualified: boolean; next_question: { key: string; label: string } | null } | null;
+      next_action: { key: string; label: string; detail: string | null } | null;
+      suggested_reply: { subject: string | null; body: string } | null;
+    };

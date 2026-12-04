@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { Stack } from "expo-router";
 import { FlashList } from "@shopify/flash-list";
 import { userMessage } from "@/api/errors";
-import { campaignChannels, campaignStatus, campaignTotals, guardPaused, sortCampaigns, STATUS_TONE } from "@/features/campaigns/campaign";
+import { campaignCallStats, campaignChannels, campaignStatus, campaignTotals, guardPaused, sortCampaigns, STATUS_TONE } from "@/features/campaigns/campaign";
 import { useCampaigns, usePauseCampaign } from "@/features/campaigns/useCampaigns";
 import { getIntlLocale, t, type TranslationKey } from "@/i18n";
 import { confirm } from "@/lib/confirm";
@@ -104,6 +104,7 @@ function CampaignCard({ campaign: c, locale, canPause, pausing, onPause }: { cam
           // Below 10 sends a rate is noise ("100%" from two emails): the count says enough.
           { label: t("campaigns.replies"), value: replies && replyRate != null && sent >= 10 ? `${fmt(replies)} · ${replyRate.toLocaleString(locale)}%` : fmt(replies) },
         ];
+  const calls = campaignCallStats(c);
   const top = Math.max(leads, sent, 1);
   const funnel = stats.map((st, i) => ({ label: st.label, value: st.value, share: [leads, sent, replies][i]! / top }));
   return (
@@ -150,6 +151,11 @@ function CampaignCard({ campaign: c, locale, canPause, pausing, onPause }: { cam
           ))}
         </View>
       )}
+      {calls ? (
+        <Text variant="footnote" tone="muted">
+          {t("campaigns.callLine", { placed: fmt(calls.placed), answered: fmt(calls.answered), interested: fmt(calls.interested), meetings: fmt(calls.meetings) })}
+        </Text>
+      ) : null}
       {guardPaused(c) ? (
         <Text variant="footnote" tone="warning">
           {t("campaigns.guardPaused")}

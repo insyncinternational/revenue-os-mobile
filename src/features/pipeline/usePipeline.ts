@@ -8,6 +8,7 @@ import { storage } from "@/lib/storage";
 import { keys } from "@/query/keys";
 import { useActiveBaseId } from "@/session/workspace";
 import type { Board, Deal, Stage } from "@/types/pipeline";
+import { orderedStages } from "./pipeline";
 import { useCelebrate } from "@/ui/Celebrate";
 import { useToast } from "@/ui/Toast";
 
@@ -55,6 +56,20 @@ function boardQuery(baseId: number, pipelineId: number | null, enabled: boolean)
     staleTime: 30_000,
     placeholderData: (prev: Board | undefined) => prev,
   };
+}
+
+/**
+ * The stages a deal moves through: its own pipeline's, which need not be the one picked on the board (the
+ * board's stages, and /crm/bootstrap's, which are always the default pipeline's, left a deal from another
+ * pipeline with no stages). That pipeline's board is the source, so it shares the board's cache when it is the
+ * same pipeline. Without a pipeline id (a new deal), the board's stages.
+ */
+export function useDealStages(pipelineId: number | null | undefined): Stage[] {
+  const { baseId, pipelineId: shown, board, bootstrap } = usePipelineBoard();
+  const other = pipelineId != null && pipelineId !== shown;
+  const own = useQuery({ ...boardQuery(baseId, pipelineId ?? null, other && baseId > 0), placeholderData: undefined });
+  const stages = other ? (own.data?.stages ?? []) : (board.data?.stages ?? bootstrap.data?.stages ?? []);
+  return orderedStages(stages).filter((s) => pipelineId == null || s.pipeline_id === pipelineId);
 }
 
 /** Just the board of the chosen pipeline (Today's pipeline card), without the Deals tab's other queries. */

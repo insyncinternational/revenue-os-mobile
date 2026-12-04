@@ -67,7 +67,46 @@ export function taskBody(input: TaskInput, mode: "create" | "edit"): { ok: true;
   if (input.due_at) body.due_at = input.due_at;
   if (description) body.description = description.slice(0, 5000);
   else if (mode === "edit") body.description = null;
+  if (input.reminder_at) body.reminder_at = input.reminder_at;
+  else if (input.reminder_at === null && mode === "edit") body.reminder_at = null;
   return { ok: true, body };
+}
+
+/** The deal's "Remind me" choices (as on the web): that many days from today, at 9:00 local time. */
+export const FOLLOW_UP_DAYS = [1, 3, 7] as const;
+
+/** Pure: `days` from today at 9:00 local time. */
+export function followUpAt(days: number, now: Date): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 9, 0, 0, 0);
+}
+
+/** Pure: the follow-up task's title, as the web names it. */
+export function followUpTitle(dealName: string | null | undefined): string {
+  const name = (dealName ?? "").trim();
+  return name ? `Follow up: ${name}`.slice(0, 255) : "Follow up on deal";
+}
+
+/** How long before the due time the reminder goes out: the web task form's choices. */
+export const REMINDER_MINUTES = { "30min": 30, "1h": 60, "2h": 120, "1day": 1440 } as const;
+export type ReminderKey = keyof typeof REMINDER_MINUTES;
+/** "none": no reminder. "custom": one set elsewhere at another time (kept as it is). */
+export type ReminderChoice = ReminderKey | "none" | "custom";
+
+/** Pure: the reminder time for a due time and a choice (null when there's no due time or no reminder). */
+export function reminderAt(dueIso: string | null, key: ReminderChoice): string | null {
+  if (!dueIso || key === "none" || key === "custom") return null;
+  const due = Date.parse(dueIso);
+  return Number.isNaN(due) ? null : new Date(due - REMINDER_MINUTES[key] * 60_000).toISOString();
+}
+
+/** Pure: which choice an existing task's reminder matches ("custom" when it's at some other time). */
+export function reminderChoiceOf(task: Pick<CrmTask, "due_at" | "reminder_at"> | null | undefined): ReminderChoice {
+  if (!task?.reminder_at) return "none";
+  const due = task.due_at ? Date.parse(task.due_at) : NaN;
+  const at = Date.parse(task.reminder_at);
+  const minutes = Math.round((due - at) / 60_000);
+  const key = (Object.keys(REMINDER_MINUTES) as ReminderKey[]).find((k) => REMINDER_MINUTES[k] === minutes);
+  return key ?? "custom";
 }
 
 /**

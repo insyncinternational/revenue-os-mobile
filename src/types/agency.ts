@@ -26,9 +26,25 @@ export type AgencyInfo = {
   };
   role: AgencyRole;
   stats: { clients: number; max_clients: number | null };
+  /** card_required: a self-serve agency that hasn't added its card yet (it can't add clients until then). */
+  setup?: { card_required: boolean; onboarding_pending: boolean };
 };
 
-export type AgencyScopeKey = "create_clients" | "manage_snapshots" | "manage_credits" | "manage_billing" | "manage_white_label" | "open_clients" | "login_as_owner";
+/** The agency's own workspace (GET/POST /agencies/:id/home-workspace). */
+export type AgencyHomeWorkspace = { base_id: number; organization_id: number; name: string };
+
+/** POST /agencies/:id/lea/chat */
+export type AgencyLeaReply = {
+  reply: string;
+  /** Clients the answer is about. */
+  clients?: { id: number; name: string; owner: string; leads: number; credits_balance: number; suspended: boolean }[];
+  action?:
+    | { type: "give_credits"; data: { client_id: number; client_name: string; lead_credits: number; ai_tokens?: number } }
+    | { type: "navigate"; data: { section: string; label: string } }
+    | null;
+};
+
+export type AgencyScopeKey = "create_clients" | "manage_snapshots" | "manage_credits" | "manage_billing" | "manage_white_label" | "open_clients" | "login_as_owner" | "use_agency_workspace";
 export type AgencyScopes = Record<AgencyScopeKey, boolean> & { workspace_role: "admin" | "editor" | "viewer" };
 
 /** GET /agency-scopes/:id (`mine` is the caller's own). */
@@ -209,7 +225,7 @@ export type AgencyBillingOverview = {
   billing: {
     plan_name: string;
     max_clients: number | null;
-    billing_status: "active" | "past_due" | "canceled" | null;
+    billing_status: "active" | "past_due" | "canceled" | "setup_required" | null;
     billing_period_end: string | null;
     billing_grace_ends_at: string | null;
     suspended_by_billing: boolean;

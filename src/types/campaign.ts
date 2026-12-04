@@ -26,4 +26,9 @@ export type Campaign = {
   config?: { schedule?: { end?: string | null } | null } | null;
   progress?: CampaignProgress | null;
   updatedAt?: string;
+  /** AI call results, on campaigns with a call step (counted per dial; interested and meetings per person). */
+  call_initiated?: number | null;
+  call_answered?: number | null;
+  call_interested?: number | null;
+  call_meetings_booked?: number | null;
 };

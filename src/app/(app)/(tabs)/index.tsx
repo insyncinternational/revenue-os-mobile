@@ -23,7 +23,7 @@ import { Reveal } from "@/ui/Reveal";
 import { Screen } from "@/ui/Screen";
 import { SectionHeader } from "@/ui/Section";
 import { SegmentedControl } from "@/ui/SegmentedControl";
-import { DelayedFallback } from "@/ui/Skeleton";
+import { DelayedFallback, SkeletonList } from "@/ui/Skeleton";
 import { ErrorState, OfflineBanner } from "@/ui/States";
 import { StatusBarScrim, useStatusBarScrim } from "@/ui/StatusBarScrim";
 import { useApprovalCount } from "@/features/approvals/useApprovals";
@@ -51,7 +51,7 @@ export default function Today() {
   useTodayWidgetSync({
     ready: Boolean(data),
     loadedAt: home.dataUpdatedAt,
-    workspace: access?.client?.name ?? access?.workspace.name ?? null,
+    workspace: access?.workspace.name ?? access?.client?.name ?? null,
     counters: data?.my_day?.counters ?? null,
     next: plan.data?.items[0]?.title ?? null,
   });
@@ -115,7 +115,9 @@ export default function Today() {
   const canAddDeal = quick.some((a) => a.key === "deal");
   const suggestions = freshSuggestions(data.recommendations ?? [], items);
   // What to do comes first: the plan, then suggestions; "all caught up" only when there is neither.
-  const caughtUp = items.length === 0 && suggestions.length === 0;
+  // Not loaded (still coming, or failed) is not "nothing to do": the caught-up card waits for the plan itself.
+  const planMissing = !plan.data;
+  const caughtUp = !planMissing && items.length === 0 && suggestions.length === 0;
   // "1 item on your plate" over a "You're all caught up" card said two things at once: counters like open
   // proposals aren't to-dos, so with nothing in the plan only replies, approvals and urgent items get a line.
   const generalCount = line?.key === "today.headlineItemOne" || line?.key === "today.headlineItems";
@@ -128,7 +130,7 @@ export default function Today() {
   const heroItem = items[0];
   const heroSuggestion = heroItem ? undefined : suggestions[0];
   const restItems = items.slice(HERO_ITEMS);
-  const restSuggestions = heroItem ? suggestions : suggestions.slice(1);
+  const restSuggestions = heroItem || planMissing ? suggestions : suggestions.slice(1);
   const onComplete = (taskId: number, itemId: string) => complete.mutate({ taskId, itemId });
   let section = 0;
 
@@ -164,7 +166,15 @@ export default function Today() {
         ) : null}
 
         <View style={styles.upNext}>
-          {caughtUp ? (
+          {planMissing && plan.isError ? (
+            <Reveal index={section++}>
+              <ErrorState offline={!online} message={online ? userMessage(plan.error) : undefined} onRetry={() => void plan.refetch()} />
+            </Reveal>
+          ) : planMissing ? (
+            <DelayedFallback>
+              <SkeletonList rows={2} avatar={false} />
+            </DelayedFallback>
+          ) : caughtUp ? (
             <Reveal index={section++}>
               <UpNext items={[]} onComplete={onComplete} />
             </Reveal>

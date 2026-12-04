@@ -44,6 +44,10 @@ export default function AppLayout() {
         <Stack.Screen name="pipeline-picker" options={{ presentation: "formSheet", sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true, sheetCornerRadius: 16, headerShown: false }} />
         <Stack.Screen name="contact-form" options={{ presentation: "formSheet", sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: 16 }} />
         <Stack.Screen name="log-call" options={{ presentation: "formSheet", sheetAllowedDetents: [0.75, 1], sheetGrabberVisible: true, sheetCornerRadius: 16, headerShown: false }} />
+        <Stack.Screen name="contact-field" options={{ presentation: "formSheet", sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true, sheetCornerRadius: 16, headerShown: false }} />
+        <Stack.Screen name="call-brief" options={{ presentation: "formSheet", sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: 16, headerShown: false }} />
+        <Stack.Screen name="message-compose" options={{ presentation: "formSheet", sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: 16 }} />
+        <Stack.Screen name="call/[id]" options={{ title: "" }} />
         <Stack.Screen name="calendar" options={{ title: t("calendar.title"), headerLargeTitle: true }} />
         <Stack.Screen name="meeting/[id]" options={{ title: "" }} />
         <Stack.Screen name="meeting-form" options={{ presentation: "formSheet", sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: 16 }} />
@@ -62,6 +66,11 @@ export default function AppLayout() {
         <Stack.Screen name="email-original" options={{ presentation: "modal", title: "" }} />
         <Stack.Screen name="contact-peek" options={{ presentation: "formSheet", sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true, sheetCornerRadius: 16, headerShown: false }} />
         <Stack.Screen name="gallery" options={{ title: t("more.gallery"), headerLargeTitle: true }} />
+        <Stack.Screen name="lea" options={{ title: t("more.lea") }} />
+        <Stack.Screen name="ai-agents" options={{ title: t("more.aiAgents"), headerLargeTitle: true }} />
+        <Stack.Screen name="agency-lea" options={{ title: t("agencyLea.title") }} />
+        <Stack.Screen name="inbound" options={{ title: t("inbound.title"), headerLargeTitle: true }} />
+        <Stack.Screen name="team-report" options={{ title: t("team.title") }} />
         {/* The agency area: its tabs, then the screens and sheets above them. */}
         <Stack.Screen name="agency" options={{ headerShown: false, title: APP_BRAND_NAME }} />
         <Stack.Screen name="agency-client/[id]" options={{ title: "" }} />
@@ -73,6 +82,7 @@ export default function AppLayout() {
         <Stack.Screen name="agency-client-edit" options={{ presentation: "formSheet", sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: 16 }} />
         <Stack.Screen name="agency-client-new" options={{ presentation: "formSheet", sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: 16 }} />
         <Stack.Screen name="agency-invite" options={{ presentation: "formSheet", sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: 16 }} />
+        <Stack.Screen name="agency-assign" options={{ presentation: "formSheet", sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: 16 }} />
         <Stack.Screen name="agency-credits-move" options={{ presentation: "formSheet", sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: 16 }} />
         <Stack.Screen name="agency-buy-credits" options={{ presentation: "formSheet", sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: 16 }} />
         <Stack.Screen name="agency-team-invite" options={{ presentation: "formSheet", sheetAllowedDetents: [0.75, 1], sheetGrabberVisible: true, sheetCornerRadius: 16 }} />

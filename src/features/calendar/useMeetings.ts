@@ -42,6 +42,20 @@ export function useMeetingStrip(enabled = true) {
   });
 }
 
+/** Google / Outlook events over the day strip's two weeks. Never in the way: a failure just shows none. */
+export function useCalendarEvents(enabled = true) {
+  const baseId = useActiveBaseId() ?? 0;
+  const [from] = useState(() => startOfDay(new Date()));
+  return useQuery({
+    queryKey: keys.meetings.external(baseId, from.toISOString()),
+    queryFn: ({ signal }) => meetingsApi.external(baseId, from.toISOString(), addDays(from, STRIP_DAYS).toISOString(), signal).then((r) => r.events),
+    enabled: enabled && baseId > 0,
+    staleTime: 5 * 60_000,
+    retry: false,
+    meta: { persist: false },
+  });
+}
+
 export function useMeetingsSummary(enabled = true) {
   const baseId = useActiveBaseId() ?? 0;
   return useQuery({

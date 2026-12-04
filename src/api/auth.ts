@@ -51,5 +51,7 @@ export const authApi = {
 
   confirmVerificationCode: (code: string) => api.post<{ success: true }>("/auth/verify-email/confirm-code", { code }),
 
-  config: () => request<{ min_app_version: string; websocket_url: string | null }>("/mobile/config", { auth: false, timeoutMs: 8000 }),
+  /** `update_urls`: where to get a newer version (store or install link), per platform; missing on older servers. */
+  config: () =>
+    request<{ min_app_version: string; websocket_url: string | null; update_urls?: { ios: string | null; android: string | null } }>("/mobile/config", { auth: false, timeoutMs: 8000 }),
 };

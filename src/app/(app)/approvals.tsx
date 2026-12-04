@@ -100,7 +100,7 @@ export default function ApprovalsScreen() {
                 <ActionRow
                   action={item.action}
                   locale={locale}
-                  canDecide
+                  canDecide={item.action.can_decide !== false}
                   busy={decide.isPending && decide.variables?.action.id === item.action.id}
                   onDecide={(action, kind) => decide.mutate({ action, kind })}
                 />

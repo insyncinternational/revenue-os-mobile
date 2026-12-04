@@ -217,12 +217,12 @@ function fromItem(item: PlanItem, onComplete: Props["onComplete"]): Content {
   const main = primaryAction(item);
   const open = item.actions.find((a): a is Extract<PlanAction, { kind: "open" }> => a.kind === "open");
   // No action of its own but a screen to open: the button opens it.
-  const action = main ? actionFor(main, item.id, onComplete, item.kind === "reply") : null;
+  const action = main ? actionFor(main, item.id, onComplete, item.kind === "reply", item.lead_id) : null;
   const fallback = !action && open && appLinkFor(open.href) ? { label: t("today.open"), run: () => openWebHref(open.href) } : null;
   const slide = main?.kind === "complete_task";
   const callAction = item.actions.find((a) => a.kind === "call");
   // The call button beside the title only when the main action isn't the call itself.
-  const call = callAction && main?.kind !== "call" ? actionFor(callAction, item.id, onComplete) : null;
+  const call = callAction && main?.kind !== "call" ? actionFor(callAction, item.id, onComplete, false, item.lead_id) : null;
   // Overdue: say when it was due ("Was due yesterday, 6:00 PM"); the tag already says "Overdue".
   const sub = item.subtitle ?? item.reason;
   const overdueWord = (s: string | null) => s != null && s.trim().toLowerCase() === t("tasks.overdue").toLowerCase();

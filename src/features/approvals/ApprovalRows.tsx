@@ -2,6 +2,7 @@ import { memo } from "react";
 import { StyleSheet, View } from "react-native";
 import { t } from "@/i18n";
 import { relativeTime } from "@/lib/format";
+import { openContact } from "@/lib/navigate";
 import { useTheme } from "@/theme/ThemeProvider";
 import { gutter, radius, space } from "@/theme/tokens";
 import type { AiAgentAction, AiDraft } from "@/types/approvals";
@@ -90,7 +91,7 @@ export const ActionRow = memo(function ActionRow({
         </View>
         <View style={styles.flex}>
           <View style={styles.titleRow}>
-            <Text variant="callout" weight="semibold" numberOfLines={2} style={styles.flex}>
+            <Text variant="callout" weight="semibold" numberOfLines={3} style={styles.flex}>
               {action.title}
             </Text>
             <Text variant="caption" tone="subtle">
@@ -100,6 +101,19 @@ export const ActionRow = memo(function ActionRow({
           <Text variant="footnote" tone="muted" numberOfLines={1}>
             {[action.agent_name || t("approvals.aiAgent"), action.action_label].filter(Boolean).join(" · ")}
           </Text>
+          {/* Who it's for (as on the web), opening the contact when it names one. */}
+          {action.lead_id || action.lead_hint ? (
+            <Text
+              variant="footnote"
+              tone={action.lead_id ? "primary" : "muted"}
+              weight={action.lead_id ? "medium" : undefined}
+              numberOfLines={1}
+              accessibilityRole={action.lead_id ? "link" : undefined}
+              onPress={action.lead_id ? () => openContact(action.lead_id!) : undefined}
+            >
+              {t("approvals.forLead", { who: action.lead_hint || t("approvals.thisContact") })}
+            </Text>
+          ) : null}
         </View>
       </View>
       {canDecide ? (

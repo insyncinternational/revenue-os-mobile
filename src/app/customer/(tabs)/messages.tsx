@@ -56,7 +56,8 @@ export default function CustomerMessages() {
         )}
       </KeyboardChatScrollView>
       <KeyboardStickyView style={styles.sticky} offset={{ closed: 0, opened: 0 }}>
-        <Composer onSend={(text) => text.trim() && send.mutate(text.trim().slice(0, 4000))} disabled={send.isPending} placeholder={t("portal.msg.placeholder")} onHeight={setComposerHeight} />
+        {/* The send is returned: if it fails, the message goes back into the box (the error shows as a toast). */}
+        <Composer onSend={(text) => send.mutateAsync(text)} maxLength={4000} disabled={send.isPending} placeholder={t("portal.msg.placeholder")} onHeight={setComposerHeight} />
       </KeyboardStickyView>
     </View>
   );

@@ -1,4 +1,5 @@
 import { Linking, StyleSheet, View } from "react-native";
+import { dial } from "@/features/contacts/callFollowUp";
 import { getIntlLocale, t } from "@/i18n";
 import { go, openContact, openConversation } from "@/lib/navigate";
 import { relativeTime } from "@/lib/format";
@@ -84,7 +85,7 @@ export function Focus({ prospect }: { prospect: FocusProspect }) {
       <Text variant="subhead" tone="secondary">
         {act.reason}
       </Text>
-      {canCall ? <Button label={act.label} icon={Phone} fullWidth onPress={() => void Linking.openURL(`tel:${p.phone!.replace(/[^\d+]/g, "")}`)} /> : null}
+      {canCall ? <Button label={act.label} icon={Phone} fullWidth onPress={() => dial(p.phone!.replace(/[^\d+]/g, ""), p.lead_id, p.name)} /> : null}
       {canEmail ? <Button label={act.label} icon={Mail} fullWidth onPress={() => void Linking.openURL(`mailto:${p.email}`)} /> : null}
       <Button label={t("today.viewContact")} variant="ghost" fullWidth onPress={() => openContact(p.lead_id)} />
     </Card>

@@ -7,11 +7,13 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { agencyApi } from "@/api/agency";
 import { userMessage } from "@/api/errors";
 import { workspacesApi } from "@/api/workspaces";
+import { t } from "@/i18n";
 import { haptics } from "@/lib/haptics";
 import { useAppMode } from "@/session/mode";
 import { workspaceKeys } from "@/session/workspace";
 import type { AgencyScopeKey, ClientStatusFilter } from "@/types/agency";
 import { useToast } from "@/ui/Toast";
+import { openClientWorkspace } from "./openClient";
 
 export type Days = 7 | 30 | 90;
 
@@ -31,8 +33,28 @@ export const agencyKeys = {
   billing: (id: number) => ["agency", id, "billing"] as const,
   team: (id: number) => ["agency", id, "team"] as const,
   invites: (id: number) => ["agency", id, "clientInvites"] as const,
+  home: (id: number) => ["agency", id, "home"] as const,
   activity: (id: number, q: string) => ["agency", id, "activity", q] as const,
 };
+
+/** The agency's own workspace (null when it has none, or this person may not use it). */
+export function useAgencyHomeWorkspace(agencyId: number, enabled = true) {
+  return useQuery({
+    queryKey: agencyKeys.home(agencyId),
+    // Someone not allowed to see it simply has none; any other failure stays an error, so it isn't cached as "none".
+    queryFn: ({ signal }) =>
+      agencyApi.homeWorkspace(agencyId, signal).then(
+        (r) => r.workspace,
+        (e: unknown) => {
+          const status = (e as { status?: number })?.status;
+          if (status === 403 || status === 404) return null;
+          throw e;
+        }
+      ),
+    enabled: enabled && agencyId > 0,
+    staleTime: 10 * 60_000,
+  });
+}
 
 /** The agencies this person belongs to (shared with the workspace switcher's cache). */
 export function useMyAgencies(enabled = true) {
@@ -198,5 +220,23 @@ export function useAgencyAction<V, R>(fn: (agencyId: number, vars: V) => Promise
       haptics.warning();
       toast.show(userMessage(e), { kind: "error" });
     },
+  });
+}
+
+/**
+ * Opens the agency's own workspace (its own contacts, inbox and meetings), making it the first time. Opens like a
+ * client's workspace: the normal tabs, with "Back to agency" to return.
+ */
+export function useOpenHomeWorkspace() {
+  const id = useAgencyId();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: () => agencyApi.openHomeWorkspace(id),
+    onSuccess: (r) => {
+      haptics.success();
+      if (r.created) toast.show(t("agency.home.created"), { kind: "success" });
+      openClientWorkspace(r.workspace.base_id);
+    },
+    onError: (e) => toast.show(userMessage(e), { kind: "error" }),
   });
 }

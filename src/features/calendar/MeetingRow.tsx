@@ -3,14 +3,14 @@ import { t } from "@/i18n";
 import { timeOfDay } from "@/lib/format";
 import { useTheme } from "@/theme/ThemeProvider";
 import { gutter, radius, space, type Palette } from "@/theme/tokens";
-import type { Meeting } from "@/types/calendar";
+import type { CalendarEvent, Meeting } from "@/types/calendar";
 import { Badge, type BadgeTone } from "@/ui/Badge";
 import { Button } from "@/ui/Button";
 import { ICON_STROKE, Video } from "@/ui/icons";
 import { IconButton } from "@/ui/IconButton";
 import { PressableScale } from "@/ui/PressableScale";
 import { Text } from "@/ui/Text";
-import { canJoin, meetingPhase, meetingWith, type MeetingPhase } from "./schedule";
+import { canJoin, eventStart, meetingPhase, meetingWith, type MeetingPhase } from "./schedule";
 
 const PHASE: Record<MeetingPhase, { edge: keyof Palette; tone: BadgeTone | null }> = {
   upcoming: { edge: "primary", tone: null },
@@ -116,6 +116,40 @@ export function MeetingRow({
           <Button label={t("meeting.noShow")} size="sm" variant="secondary" onPress={() => onOutcome(m, "no_show")} />
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * An event from the owner's Google or Outlook calendar, among the meetings: same time column, a quiet edge in the
+ * calendar's own colour, where it comes from. Read-only (it lives in that calendar); Join when it has a link.
+ */
+export function CalendarEventRow({ event: e, locale }: { event: CalendarEvent; locale: string }) {
+  const { colors } = useTheme();
+  const time = e.allDay ? t("calendar.allDay") : timeOfDay(eventStart(e), locale);
+  const from = [e.provider === "google" ? t("calendar.google") : t("calendar.outlook"), e.location].filter(Boolean).join(" · ");
+  const edge = e.color && /^#[0-9a-f]{3,8}$/i.test(e.color) ? e.color : colors.textSubtle;
+  return (
+    <View style={[styles.item, { backgroundColor: colors.surface, borderColor: "transparent" }]}>
+      <View style={styles.top}>
+        <View style={styles.main} accessible accessibilityLabel={[time, e.title, from].join(". ")}>
+          <View style={styles.time}>
+            <Text variant="callout" weight="semibold" numeric tone="muted" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+              {time}
+            </Text>
+          </View>
+          <View style={[styles.edge, { backgroundColor: edge }]} />
+          <View style={styles.body}>
+            <Text variant="callout" weight="semibold" numberOfLines={1}>
+              {e.title}
+            </Text>
+            <Text variant="subhead" tone="muted" numberOfLines={1}>
+              {from}
+            </Text>
+          </View>
+        </View>
+        {e.joinUrl && /^https:\/\//i.test(e.joinUrl) ? <IconButton icon={Video} label={t("today.join")} tone="primary" onPress={() => void Linking.openURL(e.joinUrl!)} /> : null}
+      </View>
     </View>
   );
 }

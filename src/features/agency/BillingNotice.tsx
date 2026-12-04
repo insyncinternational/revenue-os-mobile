@@ -7,7 +7,7 @@ import { CircleAlert, Clock, ICON_STROKE, ChevronRight } from "@/ui/icons";
 import { PressableScale } from "@/ui/PressableScale";
 import { Text } from "@/ui/Text";
 import { openAgencyBilling } from "./navigate";
-import { useAgencyBilling, useAgencyInfo, useIsAgencyAdmin } from "./useAgency";
+import { useAgencyBilling, useAgencyCan, useAgencyInfo } from "./useAgency";
 
 export type BillingProblem = { tone: "danger" | "warning"; title: string; message: string } | null;
 
@@ -18,10 +18,13 @@ export function billingProblem(
   now: number,
   locale: string,
   /** Not an agency admin: they can't choose the plan, so the trial note says who does. */
-  staff = false
+  staff = false,
+  /** A self-serve agency before its card is added (GET /agencies/:id setup.card_required). */
+  cardRequired = false
 ): BillingProblem {
   const day = (iso: string) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(iso));
   if (billing?.suspended_by_billing || agency?.status === "suspended") return { tone: "danger", title: t("agency.bill.onHold"), message: t("agency.bill.onHoldMessage") };
+  if (cardRequired || billing?.billing_status === "setup_required") return { tone: "warning", title: t("agency.bill.addCard"), message: t(staff ? "agency.bill.addCardStaff" : "agency.bill.addCardMessage") };
   if (billing?.billing_status === "past_due")
     return { tone: "danger", title: t("agency.bill.pastDue"), message: billing.billing_grace_ends_at ? t("agency.bill.pastDueBy", { date: day(billing.billing_grace_ends_at) }) : t("agency.bill.pastDueMessage") };
   if (agency?.trial_ended) return { tone: "danger", title: t("agency.bill.trialEnded"), message: t("agency.bill.trialEndedMessage") };
@@ -36,11 +39,12 @@ export function billingProblem(
 /** A tappable warning above the agency home when the plan needs attention (admins open Billing from it). */
 export function BillingNotice() {
   const { colors } = useTheme();
-  const admin = useIsAgencyAdmin();
+  // Whoever may manage billing (admins, and staff given that scope) reads the plan and opens Billing from here.
+  const admin = useAgencyCan("manage_billing");
   const info = useAgencyInfo().data;
   const billing = useAgencyBilling(admin).data;
   const [now] = useState(() => Date.now());
-  const problem = billingProblem(info?.agency, billing?.billing, now, getIntlLocale(), !admin);
+  const problem = billingProblem(info?.agency, billing?.billing, now, getIntlLocale(), !admin, info?.setup?.card_required === true);
   if (!problem) return null;
   const danger = problem.tone === "danger";
   const Icon = danger ? CircleAlert : Clock;

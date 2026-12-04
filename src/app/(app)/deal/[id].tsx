@@ -6,13 +6,13 @@ import { dial } from "@/features/contacts/callFollowUp";
 import { dialable } from "@/features/contacts/contact";
 import { Timeline } from "@/features/contacts/Timeline";
 import { TaskRow } from "@/features/tasks/TaskRow";
-import { useToggleTask } from "@/features/tasks/useTasks";
+import { FOLLOW_UP_DAYS, followUpAt, followUpTitle } from "@/features/tasks/tasks";
+import { useSaveTask, useToggleTask } from "@/features/tasks/useTasks";
 import { InvoiceRow } from "@/features/invoices/InvoiceRow";
 import { useDealInvoices, useInvoiceFromDeal } from "@/features/invoices/useInvoices";
 import { lostReasonLabel } from "@/features/pipeline/labels";
-import { orderedStages } from "@/features/pipeline/pipeline";
 import { StageStrip } from "@/features/pipeline/StageStrip";
-import { useAddDealNote, useDeal, useMoveDeal, usePipelineBoard } from "@/features/pipeline/usePipeline";
+import { useAddDealNote, useDeal, useDealStages, useMoveDeal } from "@/features/pipeline/usePipeline";
 import { getIntlLocale, t } from "@/i18n";
 import { money } from "@/lib/format";
 import { openContact, openDealForm, openInvoice, openMoveDeal, openTaskForm } from "@/lib/navigate";
@@ -27,7 +27,7 @@ import { Badge } from "@/ui/Badge";
 import { ActionTiles, type TileAction as BarAction } from "@/ui/ActionTiles";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
-import { ArrowLeftRight, ChevronRight, ICON_STROKE, ListTodo, Mail, Pencil, Percent, Phone, Receipt, Trophy, UserRound, XCircle, type IconComponent } from "@/ui/icons";
+import { ArrowLeftRight, Bell, ChevronRight, ICON_STROKE, ListTodo, Mail, Pencil, Percent, Phone, Receipt, Trophy, UserRound, XCircle, type IconComponent } from "@/ui/icons";
 import { IconButton } from "@/ui/IconButton";
 import { Input } from "@/ui/Input";
 import { PressableScale } from "@/ui/PressableScale";
@@ -39,6 +39,7 @@ import { Divider } from "@/ui/Section";
 import { DelayedFallback, Skeleton, SkeletonList } from "@/ui/Skeleton";
 import { ErrorState } from "@/ui/States";
 import { Text } from "@/ui/Text";
+import { showDialog } from "@/ui/Dialog";
 import { useToast } from "@/ui/Toast";
 import { UnderlineTabs } from "@/ui/UnderlineTabs";
 
@@ -55,7 +56,6 @@ export default function DealScreen() {
   const toast = useToast();
   const locale = getIntlLocale();
   const { deal, timeline, tasks } = useDeal(id);
-  const { board, bootstrap } = usePipelineBoard();
   const move = useMoveDeal();
   const addNote = useAddDealNote(id);
   const canEdit = useCan("deals_edit");
@@ -68,6 +68,7 @@ export default function DealScreen() {
   const d = deal.data?.deal;
   const toggleTask = useToggleTask();
   const canAddTask = useCan("tasks_create");
+  const remindTask = useSaveTask(null);
   const canEditTasks = useCan("tasks_edit");
   const dealTasks = (tasks.data?.tasks ?? []).filter((x) => x.task_type !== "meeting");
   const seeInvoices = useCan("invoices_read");
@@ -77,8 +78,9 @@ export default function DealScreen() {
   const [today] = useState(() => dayKey(new Date()));
   const dealInvoices = invoices.data?.invoices ?? [];
 
-  const stages = orderedStages(board.data?.stages ?? bootstrap.data?.stages ?? []);
-  const wonStage = stages.find((s) => s.is_won && (!d?.pipeline_id || s.pipeline_id === d.pipeline_id));
+  // The deal's own pipeline, not the one picked on the board.
+  const stages = useDealStages(d?.pipeline_id);
+  const wonStage = stages.find((s) => s.is_won);
   const contactLabel = d?.lead ? [d.lead.first_name, d.lead.last_name].filter(Boolean).join(" ").trim() || d.lead.email || "" : "";
   const close = d?.expected_close_date ? Date.parse(d.expected_close_date) : NaN;
   const closeOverdue = d?.status === "open" && close < now - 86_400_000;
@@ -98,6 +100,31 @@ export default function DealScreen() {
     });
   const canCreateInvoice = canInvoice && d?.status !== "lost";
 
+  // "Remind me" (as on the web): a follow-up task on this deal for me, due and reminded at 9:00 on the day picked.
+  const remindWhen = (at: Date) => new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(at);
+  const askReminder = () => {
+    if (!d) return;
+    const setAt = (at: Date) =>
+      remindTask.mutate(
+        { title: followUpTitle(d.name), task_type: "followup", priority: "medium", due_at: at.toISOString(), reminder_at: at.toISOString(), deal_id: d.id, lead_id: d.lead_id ?? null },
+        {
+          onSuccess: () => toast.show(t("pipeline.reminderSet", { when: remindWhen(at) }), { kind: "success" }),
+          onError: (e) => toast.show(userMessage(e), { kind: "error" }),
+        }
+      );
+    const now = new Date();
+    showDialog({
+      title: t("pipeline.remindTitle"),
+      actions: [
+        ...FOLLOW_UP_DAYS.map((days) => {
+          const at = followUpAt(days, now);
+          return { label: t(`pipeline.remindIn_${days}`, { when: remindWhen(at) }), onPress: () => setAt(at) };
+        }),
+        { label: t("common.cancel"), style: "cancel" as const },
+      ],
+    });
+  };
+
   const tabs = (
     [
       { key: "activity", label: t("contacts.activity") },
@@ -115,6 +142,7 @@ export default function DealScreen() {
           more: (
             [
               d.status === "open" && wonStage && { key: "won", label: t("pipeline.markWon"), glyph: <Trophy size={21} color={colors.success} strokeWidth={ICON_STROKE + 0.25} />, run: () => move.mutate({ deal: d, to: wonStage }) },
+              d.status === "open" && canAddTask && { key: "remind", label: t("pipeline.remind"), icon: Bell, run: askReminder },
               canCreateInvoice && { key: "invoice", label: t("invoice.create"), icon: Receipt, run: createInvoice },
               d.status === "open" && { key: "lost", label: t("pipeline.markLost"), glyph: <XCircle size={21} color={colors.danger} strokeWidth={ICON_STROKE + 0.25} />, run: () => openMoveDeal(id, { lost: true }) },
             ] as (BarAction | false | undefined)[]
@@ -179,10 +207,10 @@ export default function DealScreen() {
               {/* The stepper doubles as the way to move the deal. */}
               {canEdit && d.status === "open" ? (
                 <PressableScale onPress={() => openMoveDeal(id)} accessibilityRole="button" accessibilityLabel={`${dealStage?.name ?? ""}. ${t("pipeline.move")}`} scaleTo={0.98}>
-                  <StageStrip stages={stages.filter((s) => !d.pipeline_id || s.pipeline_id === d.pipeline_id)} deal={d} />
+                  <StageStrip stages={stages} deal={d} />
                 </PressableScale>
               ) : (
-                <StageStrip stages={stages.filter((s) => !d.pipeline_id || s.pipeline_id === d.pipeline_id)} deal={d} />
+                <StageStrip stages={stages} deal={d} />
               )}
             </View>
 

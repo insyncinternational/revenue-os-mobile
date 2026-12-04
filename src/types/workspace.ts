@@ -16,6 +16,7 @@ export type MobileCapability =
   | "contacts_read"
   | "contacts_create"
   | "contacts_edit"
+  | "contacts_assign"
   | "deals_money"
   | "deals_edit"
   | "tasks_create"
@@ -23,10 +24,13 @@ export type MobileCapability =
   | "meetings_read"
   | "meetings_edit"
   | "calls_log"
+  | "calls_read"
   | "invoices_read"
   | "invoices_edit"
   | "ai_drafts_read"
   | "ai_drafts_decide"
+  | "ai_agents_manage"
+  | "reply_agent_manage"
   | "campaigns_read"
   | "campaigns_pause";
 

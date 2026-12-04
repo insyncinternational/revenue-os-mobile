@@ -7,8 +7,9 @@ import { haptics } from "@/lib/haptics";
 import { keys } from "@/query/keys";
 import { useSession } from "@/session/sessionStore";
 import { useActiveBaseId } from "@/session/workspace";
-import type { InboxConversation, InboxFilter, InboxItem, InboxMessage, InboxPage } from "@/types/inbox";
+import type { Copilot, InboxConversation, InboxFilter, InboxItem, InboxMessage, InboxPage } from "@/types/inbox";
 import { useToast } from "@/ui/Toast";
+import { assistPath } from "./assist";
 import type { ReplyAttachment } from "./attachments";
 import { mergePages, withMe } from "./list";
 
@@ -191,4 +192,37 @@ export function useInboxUnreadCount() {
     enabled: baseId != null,
     staleTime: 20_000,
   }).data?.count;
+}
+
+/**
+ * The AI's read of a conversation and a suggested reply, loaded only when asked for (each load runs the
+ * workspace's own AI). Null item or no assist route: never loads.
+ */
+export function useCopilot(item: InboxItem | null | undefined, enabled: boolean) {
+  const baseId = useActiveBaseId();
+  const path = item ? assistPath(item) : null;
+  return useQuery({
+    queryKey: keys.inbox.copilot(baseId ?? 0, item?.id ?? ""),
+    queryFn: ({ signal }) => inboxApi.copilot(baseId!, item!, signal),
+    enabled: enabled && baseId != null && !!path,
+    staleTime: 5 * 60_000,
+    retry: false,
+    meta: { persist: false },
+  });
+}
+
+/** Take over (the Reply Agent stops replying to this contact) or hand back; the copilot's state follows. */
+export function useTakeover(item: InboxItem | null | undefined) {
+  const baseId = useActiveBaseId();
+  const qc = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (paused: boolean) => inboxApi.takeover(baseId!, item!, paused),
+    onSuccess: (r) => {
+      haptics.success();
+      qc.setQueryData<Copilot>(keys.inbox.copilot(baseId ?? 0, item?.id ?? ""), (prev) => (prev?.available ? { ...prev, ai_paused: r.paused } : prev));
+      toast.show(r.paused ? t("inbox.tookOver") : t("inbox.handedBack"), { kind: "success" });
+    },
+    onError: () => toast.show(t("inbox.takeoverFailed"), { kind: "error" }),
+  });
 }

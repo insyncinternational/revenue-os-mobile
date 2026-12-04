@@ -77,6 +77,8 @@ export function TaskRow({
   };
   const done = task.status === "completed";
   const overdue = !done && !!task.due_at && Date.parse(task.due_at) < now.getTime();
+  // A past meeting waiting for its outcome: the circle and the row open the meeting to record how it went; it's never just ticked off.
+  const needsOutcome = task.task_type === "meeting" && overdue;
   const Icon = TASK_TYPE_ICON[task.task_type ?? "other"] ?? StickyNote;
   const who = showContact ? taskContact(task) : null;
   const high = task.priority === "high" && !done;
@@ -85,12 +87,12 @@ export function TaskRow({
   const row = (
     <Animated.View style={[styles.item, { backgroundColor: colors.surface }, rowStyle]}>
       <Pressable
-        onPress={() => (done ? onToggle(task) : complete())}
-        disabled={!canEdit}
+        onPress={() => (needsOutcome ? onOpen(task) : done ? onToggle(task) : complete())}
+        disabled={!canEdit && !needsOutcome}
         hitSlop={10}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: done, disabled: !canEdit }}
-        accessibilityLabel={done ? t("tasks.markNotDone") : t("tasks.markDone")}
+        accessibilityRole={needsOutcome ? "button" : "checkbox"}
+        accessibilityState={needsOutcome ? undefined : { checked: done, disabled: !canEdit }}
+        accessibilityLabel={needsOutcome ? t("meeting.needsOutcome") : done ? t("tasks.markNotDone") : t("tasks.markDone")}
         style={({ pressed }) => [styles.check, { borderColor: checking ? colors.success : ring, backgroundColor: done ? colors.success : pressed ? colors.pressed : "transparent" }]}
       >
         {done ? (
@@ -112,6 +114,11 @@ export function TaskRow({
               {dueLabel(task.due_at, now, locale)}
             </Text>
           ) : null}
+          {needsOutcome ? (
+            <Text variant="footnote" tone="danger" weight="medium" numberOfLines={1}>
+              {`· ${t("meeting.needsOutcome")}`}
+            </Text>
+          ) : null}
           {who ? (
             <Text variant="footnote" tone="muted" numberOfLines={1} style={styles.who}>
               {task.due_at ? `· ${who}` : who}
@@ -123,7 +130,7 @@ export function TaskRow({
   );
 
   const frame = [styles.space, { borderColor: colors.border }];
-  if (!canEdit || done) return <View style={frame}>{row}</View>;
+  if (!canEdit || done || needsOutcome) return <View style={frame}>{row}</View>;
   // The swipe area spans the full width (inset swipe areas measure wrong on web); the card keeps its margins inside,
   // on an opaque page-coloured layer so the action panel never shows in the gutters or past the corners.
   return (

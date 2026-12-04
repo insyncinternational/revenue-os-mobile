@@ -111,6 +111,12 @@ export { default as ThumbsUp } from "lucide-react-native/icons/thumbs-up";
 export { default as ThumbsDown } from "lucide-react-native/icons/thumbs-down";
 export { default as Voicemail } from "lucide-react-native/icons/voicemail";
 export { default as PhoneMissed } from "lucide-react-native/icons/phone-missed";
+export { default as PlayCircle } from "lucide-react-native/icons/circle-play";
+export { default as Star } from "lucide-react-native/icons/star";
+export { default as PhoneCall } from "lucide-react-native/icons/phone-call";
+export { default as ListFilter } from "lucide-react-native/icons/list-filter";
+export { default as ClipboardList } from "lucide-react-native/icons/clipboard-list";
+export { default as Tag } from "lucide-react-native/icons/tag";
 export type { LucideIcon as IconComponent } from "lucide-react-native";
 
 /** Default stroke for every icon (thinner than lucide's 2 — matches the web). */

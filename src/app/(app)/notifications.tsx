@@ -4,12 +4,13 @@ import { Stack } from "expo-router";
 import { FlashList } from "@shopify/flash-list";
 import { userMessage } from "@/api/errors";
 import { categoryOf, groupByDay, type FeedItem } from "@/features/notifications/group";
-import { useMarkAllRead, useMarkRead, useNotificationFeed, type NotifFilter } from "@/features/notifications/useNotifications";
+import { useMarkAllRead, useMarkRead, useNotificationFeed, type NotifFilter, type NotifScope } from "@/features/notifications/useNotifications";
+import { useWorkspaceList } from "@/session/workspace";
+import { SegmentedControl } from "@/ui/SegmentedControl";
 import { getIntlLocale, t } from "@/i18n";
 import { relativeTime, readableDates } from "@/lib/format";
 import { haptics } from "@/lib/haptics";
-import { appLinkFor } from "@/lib/links";
-import { go, openApproval, openConversation, openMeeting } from "@/lib/navigate";
+import { openApproval, openConversation, openMeeting, openWebHref } from "@/lib/navigate";
 import { approvalIdOf, conversationIdOf, meetingIdOf } from "@/push/routing";
 import { useOnline } from "@/query/useOnline";
 import { useSession } from "@/session/sessionStore";
@@ -47,12 +48,20 @@ export default function Notifications() {
   const { colors } = useTheme();
   const online = useOnline();
   const [filter, setFilter] = useState<NotifFilter>("all");
-  const feed = useNotificationFeed(filter);
+  // With more than one workspace, notices from all of them can be read in one list (as on the web).
+  const [scope, setScope] = useState<NotifScope>("workspace");
+  const manyWorkspaces = (useWorkspaceList().data?.bases.length ?? 0) > 1;
+  const feed = useNotificationFeed(filter, scope);
   const markRead = useMarkRead();
-  const markAll = useMarkAllRead();
+  const markAll = useMarkAllRead(scope);
   const locale = getIntlLocale();
 
-  const rows = useMemo(() => feed.data?.pages.flatMap((p) => p.notifications) ?? [], [feed.data]);
+  // Pages are fetched by offset: a notice that arrives between two pages shifts the rest by one, and a row
+  // already shown would come back on the next page. Each row once (as the web bell does).
+  const rows = useMemo(() => {
+    const seen = new Set<number>();
+    return (feed.data?.pages.flatMap((p) => p.notifications) ?? []).filter((n) => !seen.has(n.id) && Boolean(seen.add(n.id)));
+  }, [feed.data]);
   const items = useMemo(() => groupByDay(rows), [rows]);
   const unread = feed.data?.pages[0]?.unread_count ?? 0;
 
@@ -68,8 +77,7 @@ export default function Notifications() {
     if (meeting) return openMeeting(meeting);
     const approval = approvalIdOf(n.metadata);
     if (approval) return openApproval(approval);
-    const link = appLinkFor(n.metadata?.action_url);
-    if (link) go(link);
+    openWebHref(n.metadata?.action_url);
   };
 
   const dayLabel = (item: Extract<FeedItem, { type: "header" }>) =>
@@ -108,6 +116,18 @@ export default function Notifications() {
           }}
           ListHeaderComponent={
             <View style={styles.filters}>
+              {manyWorkspaces ? (
+                <View style={styles.scope}>
+                  <SegmentedControl<NotifScope>
+                    value={scope}
+                    onChange={setScope}
+                    options={[
+                      { key: "workspace", label: t("notif.thisWorkspace") },
+                      { key: "all", label: t("notif.allWorkspaces") },
+                    ]}
+                  />
+                </View>
+              ) : null}
               <FilterChips<NotifFilter>
                 value={filter}
                 onChange={setFilter}
@@ -187,7 +207,8 @@ function NotificationItem({ row, locale, onPress }: { row: NotificationRow; loca
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  filters: { paddingTop: space.xs, paddingBottom: space.sm },
+  filters: { paddingTop: space.xs, paddingBottom: space.sm, gap: space.sm },
+  scope: { paddingHorizontal: gutter },
   day: { paddingHorizontal: gutter + space.xs, paddingTop: space.lg, paddingBottom: space.sm },
   item: { flexDirection: "row", alignItems: "flex-start", gap: space.md, marginHorizontal: space.sm, marginBottom: space.xs, padding: space.md, borderRadius: radius.lg, borderWidth: 1 },
   icon: { width: 38, height: 38, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },

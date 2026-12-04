@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { router, Stack } from "expo-router";
 import { agencyApi } from "@/api/agency";
-import { userMessage } from "@/api/errors";
+import { ApiError, userMessage } from "@/api/errors";
 import { BUY_MAX, BUY_OPTIONS, BUY_STEP, creditsPrice, newRequestKey, parseCredits } from "@/features/agency/agency";
 import { useAgencyAction, useAgencyBilling } from "@/features/agency/useAgency";
 import { getIntlLocale, t } from "@/i18n";
@@ -19,6 +19,7 @@ import { Coins, CreditCard } from "@/ui/icons";
 import { Input } from "@/ui/Input";
 import { PressableScale } from "@/ui/PressableScale";
 import { SkeletonList } from "@/ui/Skeleton";
+import { ErrorState } from "@/ui/States";
 import { Text } from "@/ui/Text";
 
 /**
@@ -29,10 +30,19 @@ export default function BuyCreditsSheet() {
   const { colors } = useTheme();
   const locale = getIntlLocale();
   const celebrate = useCelebrate();
-  const billing = useAgencyBilling().data;
+  const billingQuery = useAgencyBilling();
+  const billing = billingQuery.data;
   const [picked, setPicked] = useState<number>(BUY_OPTIONS[1]);
   const [custom, setCustom] = useState("");
-  const requestKey = useRef(newRequestKey());
+  // One key per charge attempt (Stripe's idempotency key). It's kept whenever money may have moved (no answer, a
+  // server error, "still going through", "paid but not credited"), so the retry gets that payment back instead of a
+  // second charge. Only a clear "no" (declined card, no card, bad amount, agency on hold) or a new amount gets a new
+  // one, because Stripe replays the first answer for a used key and refuses one reused with another amount.
+  const attempt = useRef<{ credits: number; key: string } | null>(null);
+  const keyFor = (n: number): string => {
+    if (attempt.current?.credits !== n) attempt.current = { credits: n, key: newRequestKey() };
+    return attempt.current.key;
+  };
 
   const customN = custom.trim() ? parseCredits(custom) : null;
   const credits = custom.trim() ? customN : picked;
@@ -40,18 +50,26 @@ export default function BuyCreditsSheet() {
   const currency = billing?.platform.currency.toUpperCase() ?? "AED";
   const price = (n: number) => money(creditsPrice(n, billing?.platform.price_cents_per_1000 ?? 0) / 100, currency, locale);
 
-  const buy = useAgencyAction((agencyId, n: number) => agencyApi.buyCredits(agencyId, { credits: n, request_key: requestKey.current }), {
-    success: (r) => t("agency.done.bought", { count: count(r.credits, locale) }),
-    onDone: () => {
-      celebrate();
-      router.back();
-    },
-  });
+  const buy = useAgencyAction(
+    (agencyId, n: number) =>
+      agencyApi.buyCredits(agencyId, { credits: n, request_key: keyFor(n) }).catch((e: unknown) => {
+        if (e instanceof ApiError && e.status > 0 && e.status < 500 && e.code !== "payment_in_progress" && e.code !== "credit_failed") attempt.current = null;
+        throw e;
+      }),
+    {
+      success: (r) => t("agency.done.bought", { count: count(r.credits, locale) }),
+      onDone: () => {
+        attempt.current = null;
+        celebrate();
+        router.back();
+      },
+    }
+  );
 
   if (!billing) {
     return (
       <FormScreen topInset={false} sheetTitle={t("agency.credits.buy")}>
-        <SkeletonList rows={4} />
+        {billingQuery.isError ? <ErrorState message={userMessage(billingQuery.error)} onRetry={() => void billingQuery.refetch()} /> : <SkeletonList rows={4} />}
       </FormScreen>
     );
   }

@@ -1,5 +1,5 @@
 import type { Campaign } from "@/types/campaign";
-import { campaignChannels, campaignStatus, campaignTotals, guardPaused, reachedShare, sortCampaigns } from "./campaign";
+import { campaignCallStats, campaignChannels, campaignStatus, campaignTotals, guardPaused, reachedShare, sortCampaigns } from "./campaign";
 
 const c = (over: Partial<Campaign> = {}): Campaign => ({ id: 1, name: "Spring offer", status: "running", channels: ["email"], leads: 120, sent: 80, replied: 6, ...over });
 
@@ -15,6 +15,12 @@ describe("campaigns", () => {
     expect(campaignStatus(c({ config: { schedule: { end: "2026-10-31T00:00:00Z" } } }), now)).toBe("completed");
     expect(campaignStatus(c(), now)).toBe("running");
     expect(campaignStatus(c({ status: "weird" }), now)).toBe("draft");
+  });
+
+  it("gives AI call results only once a call step has dialled", () => {
+    expect(campaignCallStats(c())).toBeNull();
+    expect(campaignCallStats(c({ call_initiated: 0 }))).toBeNull();
+    expect(campaignCallStats(c({ call_initiated: 40, call_answered: 25, call_interested: 6, call_meetings_booked: 2 }))).toEqual({ placed: 40, answered: 25, interested: 6, meetings: 2 });
   });
 
   it("totals across channels like the web", () => {
