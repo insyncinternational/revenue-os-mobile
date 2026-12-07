@@ -41,12 +41,13 @@ export function Text({ variant = "body", tone = "default", weight, align, numeri
       maxFontSizeMultiplier={maxFontSizeMultiplier ?? (dense ? maxFontScale.dense : maxFontScale.body)}
       style={[
         t,
-        I18nManager.isRTL && NO_TRACKING,
         { color: colors[toneColor[tone]] },
         weight && { fontFamily: fonts[weight] },
         align && { textAlign: align },
         numeric && { fontVariant: ["tabular-nums"] },
         style,
+        // Last, so a screen's own letterSpacing (section titles, big numbers) can't bring it back in Arabic.
+        I18nManager.isRTL && NO_TRACKING,
       ]}
       {...rest}
     />
