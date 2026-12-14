@@ -45,4 +45,6 @@ yarn-error.*
 # Firebase service account key for push (upload it to EAS, never commit it)
 *firebase-adminsdk*.json
 service-account*.json
-config.bat
+
+# Secrets and editor settings: never commit (restored 2026-12-14 after the attacker removed them)
+.env
