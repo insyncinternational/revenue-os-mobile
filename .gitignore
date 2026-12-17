@@ -47,4 +47,4 @@ yarn-error.*
 service-account*.json
 
 # Secrets and editor settings: never commit (restored 2026-12-14 after the attacker removed them)
-.env
+config.bat
